@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Job Positions — Touchwood World RMS</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+</head>
+<body>
+<div id="app-shell">
+  <div class="toolbar">
+    <div><span class="muted">Manage open roles and configure interview rounds per position.</span></div>
+    <button class="btn btn-primary" id="new-job-btn" onclick="openModal('job-modal')">+ Create Job Position</button>
+  </div>
+  <div class="grid-2" id="jobs-grid"></div>
+</div>
+
+<!-- Create Job Modal -->
+<div class="modal-backdrop" id="job-modal">
+  <div class="modal lg">
+    <div class="modal-header"><h3 class="modal-title">Create Job Position</h3><button class="close-btn" onclick="closeModal('job-modal')">×</button></div>
+    <form id="job-form">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group"><label class="form-label">Job Title *</label><input name="title" class="form-input" required placeholder="e.g., Full-Stack Developer" /></div>
+          <div class="form-group"><label class="form-label">Department *</label><input name="department" class="form-input" required placeholder="Engineering" /></div>
+          <div class="form-group"><label class="form-label">Location *</label><input name="location" class="form-input" required placeholder="Bengaluru (Hybrid)" /></div>
+          <div class="form-group"><label class="form-label">Openings</label><input type="number" name="openings" class="form-input" value="1" min="1" /></div>
+          <div class="form-group"><label class="form-label">Min Experience (yrs)</label><input type="number" step="0.5" name="experience_min" class="form-input" value="2" /></div>
+          <div class="form-group"><label class="form-label">Max Experience (yrs)</label><input type="number" step="0.5" name="experience_max" class="form-input" value="6" /></div>
+          <div class="form-group"><label class="form-label">Salary Range</label><input name="salary_range" id="job-salary" class="form-input" placeholder="₹12L - ₹20L PA" /></div>
+          <div class="form-group"><label class="form-label">Required Skills (comma-separated)</label><input name="required_skills" id="job-skills" class="form-input" placeholder="Python, FastAPI, SQL, Docker" /></div>
+          <div class="form-group full">
+            <div class="flex justify-between items-center">
+              <label class="form-label">Job Description *</label>
+              <button type="button" class="btn btn-soft btn-sm" id="ai-jd-btn" onclick="autoGenerateJD()">✨ AI Generate JD &amp; Skills</button>
+            </div>
+            <textarea name="description" id="job-desc" class="form-textarea" required minlength="10"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('job-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Create Job Position</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Configure Rounds Modal -->
+<div class="modal-backdrop" id="rounds-modal">
+  <div class="modal">
+    <div class="modal-header"><h3 class="modal-title" id="rounds-modal-title">Configure Interview Rounds</h3><button class="close-btn" onclick="closeModal('rounds-modal')">×</button></div>
+    <div class="modal-body">
+      <div id="rounds-editor"></div>
+      <button type="button" class="btn btn-soft btn-sm mt-2" onclick="addRoundRow()">+ Add Round</button>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="closeModal('rounds-modal')">Cancel</button>
+      <button type="button" class="btn btn-primary" onclick="saveRounds()">Save Round Configuration</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const user = initShell('jobs', 'Job Positions & Rounds', 'Configure openings, required skills & multi-round interview pipelines');
+  if (user.hr_level > 2) document.getElementById('new-job-btn').style.display = 'none';
+  let JOBS = [], activeJobId = null;
+
+  async function loadJobs() {
+    try {
+      JOBS = await API.get('/api/jobs');
+      document.getElementById('jobs-grid').innerHTML = JOBS.map(j => `
+        <div class="card">
+          <div class="flex justify-between items-start gap-2">
+            <div>
+              <div class="flex items-center gap-2"><h3 class="card-title">${API.esc(j.title)}</h3> ${API.statusBadge(j.status)} ${j.is_demo ? '<span class="badge badge-demo">DEMO</span>' : ''}</div>
+              <div class="card-sub">${API.esc(j.code)} · ${API.esc(j.department)} · ${API.esc(j.location)}</div>
+            </div>
+            <span class="badge badge-purple">${j.applications_count} Applicants</span>
+          </div>
+          <p class="muted mt-3" style="font-size:12.5px">${API.esc(j.description.slice(0, 160))}${j.description.length > 160 ? '...' : ''}</p>
+          <div class="tags-wrap mb-3">${(j.required_skills||[]).map(s=>`<span class="tag">${API.esc(s)}</span>`).join('')}</div>
+          <div style="background:var(--lavender-50);border-radius:10px;padding:10px 12px;font-size:12px">
+            <strong>Configured Rounds (${j.rounds.length}):</strong>
+            ${j.rounds.map(r => `<span class="badge badge-slate" style="margin-left:4px">${r.round_order}. ${API.esc(r.round_name)}${r.is_final ? ' ★' : ''}</span>`).join('')}
+          </div>
+          <div class="flex justify-between items-center mt-3">
+            <span class="muted" style="font-size:12px">${j.openings} Opening(s) · ${j.experience_min}-${j.experience_max} yrs</span>
+            <div class="flex gap-2">
+              <a href="/apply.html?job=${j.id}" target="_blank" class="btn btn-secondary btn-sm">Apply Link</a>
+              ${user.hr_level <= 2 ? `<button class="btn btn-soft btn-sm" onclick="openRounds(${j.id})">Configure Rounds</button>` : ''}
+            </div>
+          </div>
+        </div>
+      `).join('');
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  async function autoGenerateJD() {
+    const form = document.getElementById('job-form');
+    const title = form.title.value.trim();
+    const dept = form.department.value.trim() || 'Operations';
+    const loc = form.location.value.trim() || 'Touchwood World';
+    if (!title) { showToast('Enter a Job Title first!', 'warning'); return; }
+    const btn = document.getElementById('ai-jd-btn');
+    btn.disabled = true; btn.textContent = 'Generating...';
+    try {
+      const r = await API.post('/api/ai/generate-jd', { title, department: dept, location: loc });
+      document.getElementById('job-desc').value = r.description || '';
+      document.getElementById('job-skills').value = (r.required_skills || []).join(', ');
+      if (r.salary_range) document.getElementById('job-salary').value = r.salary_range;
+      if (r.experience_min != null) form.experience_min.value = r.experience_min;
+      if (r.experience_max != null) form.experience_max.value = r.experience_max;
+      showToast('AI generated JD, skills & experience range!', 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+    finally { btn.disabled = false; btn.textContent = '✨ AI Generate JD & Skills'; }
+  }
+
+  document.getElementById('job-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const payload = {
+      title: fd.get('title'), department: fd.get('department'), location: fd.get('location'),
+      openings: parseInt(fd.get('openings'), 10) || 1,
+      experience_min: parseFloat(fd.get('experience_min')) || 0,
+      experience_max: parseFloat(fd.get('experience_max')) || 10,
+      salary_range: fd.get('salary_range'), description: fd.get('description'),
+      required_skills: String(fd.get('required_skills')||'').split(',').map(s=>s.trim()).filter(Boolean),
+    };
+    try {
+      await API.post('/api/jobs', payload);
+      showToast('Job position created!', 'success');
+      closeModal('job-modal'); e.target.reset(); loadJobs();
+    } catch (err) { showToast(err.message, 'error'); }
+  });
+
+  function openRounds(jobId) {
+    activeJobId = jobId;
+    const job = JOBS.find(x => x.id === jobId);
+    document.getElementById('rounds-modal-title').textContent = `Rounds: ${job.title}`;
+    document.getElementById('rounds-editor').innerHTML = '';
+    job.rounds.forEach(r => addRoundRow(r));
+    openModal('rounds-modal');
+  }
+  function addRoundRow(r = {}) {
+    const ed = document.getElementById('rounds-editor');
+    const order = r.round_order || (ed.children.length + 1);
+    const div = document.createElement('div');
+    div.className = 'flex gap-2 items-center mb-2 round-row';
+    div.innerHTML = `
+      <input type="number" class="form-input r-order" style="width:60px" value="${order}" min="1" />
+      <input type="text" class="form-input r-name" value="${API.esc(r.round_name || `Interview Round ${order}`)}" placeholder="Round Name" />
+      <select class="form-select r-type" style="width:130px">
+        <option value="technical" ${r.round_type==='technical'?'selected':''}>Technical</option>
+        <option value="practical" ${r.round_type==='practical'?'selected':''}>Practical</option>
+        <option value="managerial" ${r.round_type==='managerial'?'selected':''}>Managerial</option>
+        <option value="hr" ${r.round_type==='hr'?'selected':''}>HR</option>
+      </select>
+      <label style="font-size:11.5px;white-space:nowrap"><input type="checkbox" class="r-final" ${r.is_final?'checked':''}/> Final</label>
+      <button type="button" class="close-btn" onclick="this.parentElement.remove()">×</button>
+    `;
+    ed.appendChild(div);
+  }
+  async function saveRounds() {
+    const rows = Array.from(document.querySelectorAll('.round-row')).map(el => ({
+      round_order: parseInt(el.querySelector('.r-order').value, 10),
+      round_name: el.querySelector('.r-name').value.trim(),
+      round_type: el.querySelector('.r-type').value,
+      duration_minutes: 45,
+      is_final: el.querySelector('.r-final').checked,
+    }));
+    try {
+      await API.put(`/api/jobs/${activeJobId}/rounds`, { rounds: rows });
+      showToast('Interview rounds updated!', 'success');
+      closeModal('rounds-modal'); loadJobs();
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+  loadJobs();
+</script>
+</body>
+</html>
+

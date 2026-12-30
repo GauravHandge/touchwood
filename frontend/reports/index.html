@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reports &amp; Analytics — Touchwood World RMS</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script src="/assets/js/charts.js"></script>
+</head>
+<body>
+<div id="app-shell">
+  <div class="toolbar">
+    <div><span class="muted">Real-time database analytics across funnel, teams, jobs &amp; workload.</span></div>
+    <div class="flex gap-2" id="export-btns">
+      <button class="btn btn-secondary btn-sm" onclick="downloadExport('csv')">Export CSV</button>
+      <button class="btn btn-primary btn-sm" onclick="downloadExport('excel')">Export Excel (.xlsx)</button>
+    </div>
+  </div>
+
+  <div class="kpi-grid" id="kpi-grid"></div>
+  <div class="grid-2">
+    <div class="card"><h3 class="card-title mb-3">Recruitment Funnel</h3><div class="chart-box"><canvas id="r-funnel"></canvas></div></div>
+    <div class="card"><h3 class="card-title mb-3">Candidate Distribution</h3><div class="chart-box"><canvas id="r-dist"></canvas></div></div>
+  </div>
+  <div class="grid-2">
+    <div class="card"><h3 class="card-title mb-3">Monthly Applications &amp; Outcomes</h3><div class="chart-box"><canvas id="r-monthly"></canvas></div></div>
+    <div class="card"><h3 class="card-title mb-3">HR-Wise Workload</h3><div class="chart-box"><canvas id="r-workload"></canvas></div></div>
+  </div>
+  <div class="card mb-4">
+    <h3 class="card-title mb-3">Team-Wise Recruitment Progress</h3>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Manager</th><th>Team Size</th><th>Candidates</th><th>Interviews Done</th><th>Selected</th><th>Rejected</th><th>Pending FB</th><th>Conv %</th></tr></thead><tbody id="r-team-body"></tbody></table></div>
+  </div>
+  <div class="card">
+    <h3 class="card-title mb-3">Pending Interview Feedback Queue</h3>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Candidate</th><th>Position</th><th>Round</th><th>Interviewer</th><th>Scheduled</th><th></th></tr></thead><tbody id="r-pend-body"></tbody></table></div>
+  </div>
+</div>
+
+<script>
+  const user = initShell('reports', 'Reports & Analytics', 'Funnel metrics, conversion analytics & authorized CSV/Excel exports');
+  if (user.hr_level > 2) document.getElementById('export-btns').style.display = 'none';
+
+  async function downloadExport(type) {
+    try {
+      const ext = type === 'csv' ? 'csv' : 'xlsx';
+      await API.downloadFile(`/api/reports/export/${type}`, `touchwood_recruitment_report.${ext}`);
+      showToast(`${type.toUpperCase()} export downloaded!`, 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  async function load() {
+    try {
+      const d = await API.get('/api/reports/analytics');
+      const k = d.totals;
+      document.getElementById('kpi-grid').innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">Applications</div><div class="kpi-value">${k.total_applications}</div><div class="kpi-foot">${k.total_candidates} unique profiles</div></div>
+        <div class="kpi-card blue"><div class="kpi-label">Interview Conv.</div><div class="kpi-value">${k.interview_conversion_pct}%</div><div class="kpi-foot">${k.total_interviews} scheduled/done</div></div>
+        <div class="kpi-card emerald"><div class="kpi-label">Selection Conv.</div><div class="kpi-value">${k.selection_conversion_pct}%</div><div class="kpi-foot">${k.selected} selected</div></div>
+        <div class="kpi-card amber"><div class="kpi-label">Pending Feedback</div><div class="kpi-value">${k.pending_feedback}</div><div class="kpi-foot">Awaiting round evaluation</div></div>
+      `;
+      makeBarChart('r-funnel', d.funnel.map(f=>f.stage), [{ label: 'Count', data: d.funnel.map(f=>f.count), backgroundColor: TW_COLORS.palette, borderRadius: 6 }], true);
+      makeDoughnutChart('r-dist', d.stage_distribution.map(s=>s.stage.replace(/_/g,' ')), d.stage_distribution.map(s=>s.count));
+      makeLineChart('r-monthly', d.monthly_trends.map(m=>m.month), [
+        { label: 'Applications', data: d.monthly_trends.map(m=>m.applications), borderColor: TW_COLORS.purple, backgroundColor: TW_COLORS.purpleLight, fill: true, tension: 0.3 },
+        { label: 'Selected', data: d.monthly_trends.map(m=>m.selected), borderColor: TW_COLORS.emerald, tension: 0.3 },
+      ]);
+      makeBarChart('r-workload', d.hr_workload.map(w=>w.name.split(' ')[0]), [
+        { label: 'Total', data: d.hr_workload.map(w=>w.total_candidates), backgroundColor: TW_COLORS.purple, borderRadius: 5 },
+        { label: 'Selected', data: d.hr_workload.map(w=>w.selected), backgroundColor: TW_COLORS.emerald, borderRadius: 5 },
+      ]);
+
+      document.getElementById('r-team-body').innerHTML = d.team_comparison.map(t => `<tr>
+        <td><strong>${API.esc(t.manager_name)}</strong></td><td>${t.team_size}</td><td>${t.total_candidates}</td>
+        <td>${t.interviews_completed}</td><td><span class="badge badge-emerald">${t.selected}</span></td>
+        <td>${t.rejected}</td><td>${t.pending_feedback}</td><td><strong>${t.conversion_pct}%</strong></td>
+      </tr>`).join('') || '<tr><td colspan="8" class="empty-state">No team data in current scope.</td></tr>';
+
+      document.getElementById('r-pend-body').innerHTML = d.pending_feedback_list.map(p => `<tr>
+        <td><strong>${API.esc(p.candidate_name)}</strong></td><td>${API.esc(p.job_title)}</td>
+        <td>${API.esc(p.round_name)}</td><td>${API.esc(p.interviewer_name)}</td><td>${API.fmtDateTime(p.scheduled_at)}</td>
+        <td><a href="/interviews/index.html?view=pending_feedback" class="btn btn-soft btn-sm">Evaluate</a></td>
+      </tr>`).join('') || '<tr><td colspan="6" class="empty-state">No pending feedback items!</td></tr>';
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+  load();
+</script>
+</body>
+</html>
+

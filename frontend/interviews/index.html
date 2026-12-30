@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interview Management — Touchwood World RMS</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+</head>
+<body>
+<div id="app-shell">
+  <div class="toolbar">
+    <div class="tabs" style="margin:0">
+      <button class="tab-btn active" onclick="setView('all', this)">All</button>
+      <button class="tab-btn" onclick="setView('upcoming', this)">Upcoming</button>
+      <button class="tab-btn" onclick="setView('pending_feedback', this)">Pending Feedback</button>
+      <button class="tab-btn" onclick="setView('completed', this)">Completed</button>
+      <button class="tab-btn" onclick="setView('cancelled', this)">Cancelled</button>
+      <button class="tab-btn" onclick="setView('calendar', this)">Calendar View</button>
+    </div>
+    <button class="btn btn-primary" onclick="openNewSchedule()">+ Schedule Interview</button>
+  </div>
+
+  <div id="list-card" class="card">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Candidate &amp; Role</th><th>Round</th><th>Interviewer</th><th>Scheduled</th><th>Mode</th><th>Status</th><th>Feedback</th><th>Actions</th></tr></thead>
+        <tbody id="iv-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="cal-card" class="card" style="display:none">
+    <div class="card-header">
+      <h3 class="card-title" id="cal-month-title">Interview Calendar</h3>
+      <div class="flex gap-2">
+        <button class="btn btn-secondary btn-sm" onclick="shiftMonth(-1)">← Prev</button>
+        <button class="btn btn-secondary btn-sm" onclick="shiftMonth(1)">Next →</button>
+      </div>
+    </div>
+    <div class="cal-grid" id="cal-grid"></div>
+  </div>
+</div>
+
+<!-- Schedule Modal -->
+<div class="modal-backdrop" id="new-iv-modal">
+  <div class="modal">
+    <div class="modal-header"><h3 class="modal-title">Schedule Interview</h3><button class="close-btn" onclick="closeModal('new-iv-modal')">×</button></div>
+    <form id="new-iv-form">
+      <div class="modal-body">
+        <div class="form-group"><label class="form-label">Candidate (Shortlisted / Active) *</label><select id="niv-app" class="form-select" required></select></div>
+        <div class="form-group"><label class="form-label">Interviewer *</label><select id="niv-hr" class="form-select" required></select></div>
+        <div class="form-grid">
+          <div class="form-group"><label class="form-label">Date &amp; Time *</label><input type="datetime-local" id="niv-at" class="form-input" required /></div>
+          <div class="form-group"><label class="form-label">Mode</label><select id="niv-mode" class="form-select"><option value="video">Video</option><option value="in_person">In Person</option><option value="phone">Phone</option></select></div>
+        </div>
+        <div class="form-group"><label class="form-label">Meeting Link / Location</label><input id="niv-link" class="form-input" placeholder="https://meet.google.com/..." /></div>
+        <div class="form-hint">The system automatically selects the next unlocked round for this candidate.</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('new-iv-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Schedule</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Reschedule Modal -->
+<div class="modal-backdrop" id="resched-modal">
+  <div class="modal">
+    <div class="modal-header"><h3 class="modal-title">Reschedule Interview</h3><button class="close-btn" onclick="closeModal('resched-modal')">×</button></div>
+    <form id="resched-form">
+      <div class="modal-body">
+        <div class="form-group"><label class="form-label">New Date &amp; Time *</label><input type="datetime-local" id="rs-at" class="form-input" required /></div>
+        <div class="form-group"><label class="form-label">Meeting Link / Room</label><input id="rs-link" class="form-input" /></div>
+        <div class="form-group"><label class="form-label">Notes</label><textarea id="rs-notes" class="form-textarea"></textarea></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('resched-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Confirm Reschedule</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Feedback & AI Assistant Modal -->
+<div class="modal-backdrop" id="fb-modal">
+  <div class="modal lg">
+    <div class="modal-header"><h3 class="modal-title" id="fb-modal-title">Interview Evaluation &amp; Feedback</h3><button class="close-btn" onclick="closeModal('fb-modal')">×</button></div>
+    <form id="fb-form">
+      <div class="modal-body">
+        <div class="form-grid-3">
+          <div class="form-group"><label class="form-label">Technical Knowledge (1-5)</label><input type="number" id="fb-tech" min="1" max="5" class="form-input" value="4" required /></div>
+          <div class="form-group"><label class="form-label">Communication (1-5)</label><input type="number" id="fb-comm" min="1" max="5" class="form-input" value="4" required /></div>
+          <div class="form-group"><label class="form-label">Problem Solving (1-5)</label><input type="number" id="fb-prob" min="1" max="5" class="form-input" value="4" required /></div>
+          <div class="form-group"><label class="form-label">Relevant Experience (1-5)</label><input type="number" id="fb-exp" min="1" max="5" class="form-input" value="4" required /></div>
+          <div class="form-group"><label class="form-label">Overall Rating (1-5)</label><input type="number" id="fb-overall" step="0.1" min="1" max="5" class="form-input" value="4.0" required /></div>
+          <div class="form-group"><label class="form-label">Round Decision *</label><select id="fb-decision" class="form-select" required><option value="pass">Pass (Unlock Next Round)</option><option value="hold">Hold</option><option value="fail">Fail (Reject)</option></select></div>
+        </div>
+        <div class="form-group">
+          <div class="flex justify-between items-center">
+            <label class="form-label">Interview Notes *</label>
+            <button type="button" class="btn btn-soft btn-sm" onclick="runFeedbackAI()">✨ AI Structure Feedback</button>
+          </div>
+          <textarea id="fb-notes" class="form-textarea" required minlength="5" placeholder="Capture strengths, concerns, and technical examples..."></textarea>
+        </div>
+        <div id="fb-ai-box" style="display:none" class="alert alert-info">
+          <div id="fb-ai-content"></div>
+          <label class="flex items-center gap-2 mt-2" style="font-size:12.5px;font-weight:700">
+            <input type="checkbox" id="fb-ai-approve" /> I review and approve this AI-assisted structured summary
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('fb-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Immutable Feedback</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  initShell('interviews', 'Interview Management', 'Calendar, scheduling, rescheduling & round-gated evaluations');
+  let ALL_IVS = [], activeView = new URLSearchParams(location.search).get('view') || 'all';
+  let activeIv = null, calDate = new Date(), lastAI = null;
+
+  function setView(view, btn) {
+    activeView = view;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    if (view === 'calendar') {
+      document.getElementById('list-card').style.display = 'none';
+      document.getElementById('cal-card').style.display = 'block';
+      loadInterviews('all').then(renderCalendar);
+    } else {
+      document.getElementById('list-card').style.display = 'block';
+      document.getElementById('cal-card').style.display = 'none';
+      loadInterviews(view);
+    }
+  }
+
+  async function loadInterviews(view = 'all') {
+    try {
+      const rows = await API.get(`/api/interviews?view=${view}`);
+      ALL_IVS = rows;
+      document.getElementById('iv-body').innerHTML = rows.length ? rows.map(iv => `<tr>
+        <td><a href="/candidates/detail.html?id=${iv.application_id}"><strong>${API.esc(iv.candidate_name)}</strong></a><div class="muted" style="font-size:11.5px">${API.esc(iv.job_title)}</div></td>
+        <td><strong>${API.esc(iv.round_name)}</strong><div class="muted" style="font-size:11px">Round ${iv.round_order}</div></td>
+        <td>${API.esc(iv.interviewer_name)}</td>
+        <td>${API.fmtDateTime(iv.scheduled_at)}</td>
+        <td><span class="badge badge-slate">${API.esc(iv.mode)}</span></td>
+        <td>${API.statusBadge(iv.status)}</td>
+        <td>${iv.has_feedback ? API.statusBadge(iv.feedbacks[0].decision) + ` <span class="muted">${iv.feedbacks[0].overall_rating}/5</span>` : '<span class="badge badge-amber">Pending</span>'}</td>
+        <td>
+          <div class="flex gap-2" style="flex-wrap:wrap;align-items:center">
+            ${iv.status !== 'cancelled' ? (
+              iv.can_edit
+                ? `<button class="btn btn-primary btn-sm" onclick="openFeedback(${iv.id})">${iv.has_feedback ? 'View / Add Note' : 'Evaluate'}</button>`
+                : `<span class="badge badge-amber">🔒 Only ${API.esc(iv.interviewer_name)}</span>`
+            ) : ''}
+            ${iv.can_edit && (iv.status === 'scheduled' || iv.status === 'rescheduled') ? `<button class="btn btn-soft btn-sm" onclick="API.downloadFile('/api/interviews/${iv.id}/calendar.ics','touchwood_interview_${iv.id}.ics')">.ics</button><button class="btn btn-secondary btn-sm" onclick="openResched(${iv.id})">Reschedule</button><button class="btn btn-danger btn-sm" onclick="cancelIv(${iv.id})">Cancel</button>` : ''}
+          </div>
+        </td>
+      </tr>`).join('') : '<tr><td colspan="8" class="empty-state">No interviews in this view.</td></tr>';
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  function shiftMonth(delta) { calDate.setMonth(calDate.getMonth() + delta); renderCalendar(); }
+  function renderCalendar() {
+    const y = calDate.getFullYear(), m = calDate.getMonth();
+    document.getElementById('cal-month-title').textContent = calDate.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+    const first = new Date(y, m, 1), startDay = first.getDay();
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const grid = document.getElementById('cal-grid');
+    let html = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d => `<div class="cal-head">${d}</div>`).join('');
+    for (let i = 0; i < startDay; i++) html += '<div class="cal-cell other"></div>';
+    const todayStr = new Date().toISOString().slice(0, 10);
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dateStr = `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+      const evs = ALL_IVS.filter(iv => (iv.scheduled_at||'').slice(0,10) === dateStr);
+      html += `<div class="cal-cell ${dateStr===todayStr?'today':''}"><div class="cal-day-num">${d}</div>${evs.map(ev => `<div class="cal-event ${ev.status}" title="${API.esc(ev.candidate_name+' — '+ev.round_name)}" onclick="openFeedback(${ev.id})">${API.esc(ev.candidate_name.split(' ')[0])} · R${ev.round_order}</div>`).join('')}</div>`;
+    }
+    grid.innerHTML = html;
+  }
+
+  async function openNewSchedule() {
+    try {
+      const [cands, hrs] = await Promise.all([API.get('/api/candidates'), API.get('/api/hierarchy/interviewers')]);
+      const eligible = cands.filter(c => c.unlocked_round_order >= 1 && c.current_stage !== 'rejected' && c.current_stage !== 'selected');
+      document.getElementById('niv-app').innerHTML = eligible.length
+        ? eligible.map(c => `<option value="${c.application_id}">${API.esc(c.full_name)} — ${API.esc(c.job_title)} (Unlocked R${c.unlocked_round_order})</option>`).join('')
+        : '<option value="">No shortlisted candidates ready yet</option>';
+      document.getElementById('niv-hr').innerHTML = hrs.map(u => `<option value="${u.id}">${API.esc(u.full_name)} (L${u.hr_level})</option>`).join('');
+      const dt = new Date(Date.now() + 86400000); dt.setMinutes(0,0,0);
+      document.getElementById('niv-at').value = dt.toISOString().slice(0,16);
+      openModal('new-iv-modal');
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+  document.getElementById('new-iv-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await API.post('/api/interviews/schedule', {
+        application_id: parseInt(document.getElementById('niv-app').value, 10),
+        interviewer_id: parseInt(document.getElementById('niv-hr').value, 10),
+        scheduled_at: new Date(document.getElementById('niv-at').value).toISOString(),
+        mode: document.getElementById('niv-mode').value,
+        meeting_link: document.getElementById('niv-link').value,
+      });
+      showToast('Interview scheduled!', 'success'); closeModal('new-iv-modal'); loadInterviews(activeView === 'calendar' ? 'all' : activeView);
+    } catch (err) { showToast(err.message, 'error'); }
+  });
+
+  function openResched(id) {
+    activeIv = ALL_IVS.find(x => x.id === id);
+    document.getElementById('rs-at').value = new Date(activeIv.scheduled_at).toISOString().slice(0,16);
+    document.getElementById('rs-link').value = activeIv.meeting_link || '';
+    openModal('resched-modal');
+  }
+  document.getElementById('resched-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await API.put(`/api/interviews/${activeIv.id}/reschedule`, {
+        scheduled_at: new Date(document.getElementById('rs-at').value).toISOString(),
+        meeting_link: document.getElementById('rs-link').value,
+        notes: document.getElementById('rs-notes').value,
+      });
+      showToast('Interview rescheduled!', 'success'); closeModal('resched-modal'); loadInterviews(activeView === 'calendar' ? 'all' : activeView);
+    } catch (err) { showToast(err.message, 'error'); }
+  });
+
+  async function cancelIv(id) {
+    const reason = prompt('Enter cancellation reason:');
+    if (!reason || reason.trim().length < 3) return;
+    try {
+      await API.put(`/api/interviews/${id}/cancel`, { reason: reason.trim() });
+      showToast('Interview cancelled.', 'success'); loadInterviews(activeView === 'calendar' ? 'all' : activeView);
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  function openFeedback(id) {
+    activeIv = ALL_IVS.find(x => x.id === id);
+    lastAI = null;
+    document.getElementById('fb-modal-title').textContent = `Evaluate: ${activeIv.candidate_name} (${activeIv.round_name})`;
+    document.getElementById('fb-notes').value = '';
+    document.getElementById('fb-ai-box').style.display = 'none';
+    document.getElementById('fb-ai-approve').checked = false;
+    openModal('fb-modal');
+  }
+
+  async function runFeedbackAI() {
+    const notes = document.getElementById('fb-notes').value.trim();
+    if (notes.length < 5) { showToast('Enter interview notes first.', 'warning'); return; }
+    try {
+      lastAI = await API.post('/api/ai/feedback-assistant', {
+        candidate_name: activeIv.candidate_name,
+        job_title: activeIv.job_title,
+        round_name: activeIv.round_name,
+        interview_notes: notes,
+        scores: {
+          technical_knowledge: document.getElementById('fb-tech').value,
+          communication: document.getElementById('fb-comm').value,
+          problem_solving: document.getElementById('fb-prob').value,
+          relevant_experience: document.getElementById('fb-exp').value,
+          overall_rating: document.getElementById('fb-overall').value,
+        },
+      });
+      document.getElementById('fb-ai-content').innerHTML = `
+        <strong>AI Structured Summary</strong> (${API.esc(lastAI.provider)})<br/>
+        <p style="margin:6px 0">${API.esc(lastAI.summary)}</p>
+        <strong>Strengths:</strong> ${(lastAI.strengths||[]).map(s=>API.esc(s)).join(' · ')}<br/>
+        <strong>Concerns:</strong> ${(lastAI.weaknesses||[]).map(s=>API.esc(s)).join(' · ')}
+      `;
+      document.getElementById('fb-ai-box').style.display = 'block';
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  document.getElementById('fb-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await API.post(`/api/interviews/${activeIv.id}/feedback`, {
+        technical_knowledge: parseInt(document.getElementById('fb-tech').value, 10),
+        communication: parseInt(document.getElementById('fb-comm').value, 10),
+        problem_solving: parseInt(document.getElementById('fb-prob').value, 10),
+        relevant_experience: parseInt(document.getElementById('fb-exp').value, 10),
+        overall_rating: parseFloat(document.getElementById('fb-overall').value),
+        notes: document.getElementById('fb-notes').value.trim(),
+        decision: document.getElementById('fb-decision').value,
+        ai_summary_json: lastAI,
+        ai_approved: document.getElementById('fb-ai-approve').checked,
+      });
+      showToast(res.message, 'success');
+      closeModal('fb-modal');
+      loadInterviews(activeView === 'calendar' ? 'all' : activeView);
+    } catch (err) { showToast(err.message, 'error'); }
+  });
+
+  loadInterviews(activeView === 'calendar' ? 'all' : activeView);
+</script>
+</body>
+</html>
+

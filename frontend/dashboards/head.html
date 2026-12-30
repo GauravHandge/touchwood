@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HR Head Dashboard — Touchwood World RMS</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script src="/assets/js/charts.js"></script>
+</head>
+<body>
+<div id="app-shell">
+  <div id="hero-slot"></div>
+  <div class="kpi-grid" id="kpi-grid"></div>
+
+  <div class="grid-analytics">
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Hiring Trend</h3><div class="card-sub">Applications, Interviews &amp; Hires</div></div></div>
+      <div class="chart-box"><canvas id="trends-chart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Department-wise Hiring</h3><div class="card-sub">Applications by department</div></div></div>
+      <div class="doughnut-wrap">
+        <canvas id="dept-chart"></canvas>
+        <div class="doughnut-center" id="dept-center"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Recruitment Funnel</h3><div class="card-sub">Organization conversion</div></div></div>
+      <div id="funnel-box"></div>
+    </div>
+  </div>
+
+  <div class="grid-bottom">
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Open Positions by Location</h3><div class="card-sub">Live openings &amp; hires</div></div><a href="/candidates/jobs.html" class="btn btn-soft btn-sm">View All →</a></div>
+      <div class="table-wrap"><table class="data-table"><thead><tr><th>Location</th><th>Openings</th><th>Applicants</th><th>In Process</th><th>Hired</th></tr></thead><tbody id="loc-body"></tbody></table></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Recent Hiring Activity</h3><div class="card-sub">HR team actions (CEO excluded)</div></div></div>
+      <div id="activity-feed" class="feed-list"></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Recruitment Bottlenecks</h3><div class="card-sub">Queues slowing hiring</div></div></div>
+      <div id="bottlenecks"></div>
+    </div>
+  </div>
+
+  <div class="mb-3">
+    <h2 style="margin:6px 0 2px;font-size:18px;font-weight:800;color:var(--navy-900)">Section-Wise HR Team Work &amp; Performance</h2>
+    <p class="muted" style="margin:0;font-size:12.5px">All Senior HR Managers &amp; HR Executives reporting under you (CEO excluded)</p>
+  </div>
+  <div id="perf-sections"></div>
+</div>
+
+<script>
+  const user = initShell('dashboard', 'HR Head Dashboard', 'All HR Managers, Executives, team comparison & bottlenecks');
+  document.getElementById('hero-slot').innerHTML = renderHeroBanner(user, '🛡️', 'HR Head Dashboard', 'Leading Talent Acquisition Across All HR Teams');
+
+  async function load() {
+    try {
+      const d = await API.get('/api/dashboards/head');
+      const k = d.kpis;
+      document.getElementById('kpi-grid').innerHTML = `
+        <div class="kpi-card"><div class="kpi-row"><div class="kpi-icon">🏢</div><div><div class="kpi-label">Senior Managers</div><div class="kpi-value">${k.managers_count}</div></div></div><div class="kpi-foot">${k.executives_count} HR Executives</div></div>
+        <div class="kpi-card blue"><div class="kpi-row"><div class="kpi-icon">👥</div><div><div class="kpi-label">Total Applicants</div><div class="kpi-value">${k.total_applications}</div></div></div><div class="kpi-foot">${k.in_interview} active interviews</div></div>
+        <div class="kpi-card emerald"><div class="kpi-row"><div class="kpi-icon">✓</div><div><div class="kpi-label">Total Hires</div><div class="kpi-value">${k.selected}</div></div></div><div class="kpi-foot">${k.selection_conversion_pct}% conversion</div></div>
+        <div class="kpi-card rose"><div class="kpi-row"><div class="kpi-icon">✕</div><div><div class="kpi-label">Total Rejections</div><div class="kpi-value">${k.rejected}</div></div></div><div class="kpi-foot">${k.on_hold} on hold</div></div>
+        <div class="kpi-card amber"><div class="kpi-row"><div class="kpi-icon">⏳</div><div><div class="kpi-label">Pending Feedback</div><div class="kpi-value">${k.pending_feedback}</div></div></div><div class="kpi-foot">${k.pending_approvals} registration approvals</div></div>
+      `;
+
+      makeHiringTrendCombo('trends-chart', d.monthly_trends || []);
+      const ds = d.department_stats || [];
+      makeDoughnutChart('dept-chart', ds.map(x => x.department), ds.map(x => x.applications), 'dept-center', 'Apps');
+      renderVisualFunnel(d.funnel || [], 'funnel-box');
+      renderLocationTable(d.location_stats || [], 'loc-body');
+      renderActivityFeed(d.recent_activities || [], 'activity-feed');
+
+      document.getElementById('bottlenecks').innerHTML = d.bottlenecks.length
+        ? d.bottlenecks.map(b => `<div class="alert ${b.severity === 'high' ? 'alert-danger' : 'alert-warning'}"><strong>${API.esc(b.type)} (${b.count})</strong><div style="font-size:12px;margin-top:3px">${API.esc(b.detail)}</div></div>`).join('')
+        : '<div class="alert alert-success">No active bottlenecks detected!</div>';
+
+      renderTeamPerformanceSections(d.performance_sections || [], 'perf-sections');
+    } catch (err) { showToast(err.message, 'error'); }
+  }
+  load();
+</script>
+</body>
+</html>

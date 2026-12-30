@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Senior HR Manager Dashboard — Touchwood World RMS</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script src="/assets/js/charts.js"></script>
+</head>
+<body>
+<div id="app-shell">
+  <div id="hero-slot"></div>
+  <div class="kpi-grid" id="kpi-grid"></div>
+
+  <div class="grid-analytics">
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Team Hiring Trend</h3><div class="card-sub">Your team applications, interviews &amp; hires</div></div></div>
+      <div class="chart-box"><canvas id="trends-chart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Department-wise Hiring</h3><div class="card-sub">Your team scope</div></div></div>
+      <div class="doughnut-wrap">
+        <canvas id="dept-chart"></canvas>
+        <div class="doughnut-center" id="dept-center"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Team Funnel</h3><div class="card-sub">Stage conversion</div></div></div>
+      <div id="funnel-box"></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Pending Registration Approvals</h3><div class="card-sub">Approve or reject incoming HR Executives</div></div><a href="/hierarchy/index.html" class="btn btn-soft btn-sm">Manage →</a></div>
+      <div id="approvals-list"></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Recent Team Activity</h3><div class="card-sub">Private to your team only</div></div></div>
+      <div id="activity-feed" class="feed-list"></div>
+    </div>
+  </div>
+
+  <div class="mb-3">
+    <h2 style="margin:6px 0 2px;font-size:18px;font-weight:800;color:var(--navy-900)">My Team Work &amp; Accountability</h2>
+    <p class="muted" style="margin:0;font-size:12.5px">Private view — only your direct team members are shown here</p>
+  </div>
+  <div id="perf-sections"></div>
+</div>
+
+<script>
+  const user = initShell('dashboard', 'Senior HR Manager Dashboard', 'Team candidate progress, HR workload & pending approvals');
+  document.getElementById('hero-slot').innerHTML = renderHeroBanner(user, '👥', 'Senior HR Manager Dashboard', 'Managing Your HR Team Pipeline & Approvals');
+
+  async function decide(id, decision) {
+    try {
+      await API.post(`/api/hierarchy/approvals/${id}/decide`, { decision, remarks: `${decision} from manager dashboard` });
+      showToast(`Registration ${decision}!`, 'success');
+      load();
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  async function load() {
+    try {
+      const d = await API.get('/api/dashboards/manager');
+      const k = d.kpis;
+      document.getElementById('kpi-grid').innerHTML = `
+        <div class="kpi-card"><div class="kpi-row"><div class="kpi-icon">👥</div><div><div class="kpi-label">Team Members</div><div class="kpi-value">${k.team_members_count}</div></div></div><div class="kpi-foot">Active HR Executives</div></div>
+        <div class="kpi-card blue"><div class="kpi-row"><div class="kpi-icon">📋</div><div><div class="kpi-label">Team Candidates</div><div class="kpi-value">${k.total_applications}</div></div></div><div class="kpi-foot">${k.in_interview} in interview</div></div>
+        <div class="kpi-card emerald"><div class="kpi-row"><div class="kpi-icon">✓</div><div><div class="kpi-label">Team Hires</div><div class="kpi-value">${k.selected}</div></div></div><div class="kpi-foot">${k.selection_conversion_pct}% conversion</div></div>
+        <div class="kpi-card rose"><div class="kpi-row"><div class="kpi-icon">✕</div><div><div class="kpi-label">Rejections</div><div class="kpi-value">${k.rejected}</div></div></div><div class="kpi-foot">${k.completed_interviews} interviews done</div></div>
+        <div class="kpi-card amber"><div class="kpi-row"><div class="kpi-icon">🛡</div><div><div class="kpi-label">Pending Approvals</div><div class="kpi-value">${k.pending_approvals_count}</div></div></div><div class="kpi-foot">${k.pending_feedback} feedback pending</div></div>
+      `;
+
+      makeHiringTrendCombo('trends-chart', d.monthly_trends || []);
+      const ds = d.department_stats || [];
+      makeDoughnutChart('dept-chart', ds.map(x => x.department), ds.map(x => x.applications), 'dept-center', 'Apps');
+      renderVisualFunnel(d.funnel || [], 'funnel-box');
+      renderActivityFeed(d.recent_activities || [], 'activity-feed');
+
+      document.getElementById('approvals-list').innerHTML = d.pending_approvals.length
+        ? d.pending_approvals.map(r => `<div class="feed-item" style="align-items:center">
+            <div class="avatar sm">${API.esc(r.user.avatar_initials)}</div>
+            <div style="flex:1"><strong>${API.esc(r.user.full_name)}</strong><div class="muted" style="font-size:11.5px">${API.esc(r.user.employee_id)} · ${API.esc(r.user.email)}</div></div>
+            <div class="flex gap-2">
+              <button class="btn btn-success btn-sm" onclick="decide(${r.id},'approved')">Approve</button>
+              <button class="btn btn-danger btn-sm" onclick="decide(${r.id},'rejected')">Reject</button>
+            </div>
+          </div>`).join('')
+        : '<div class="empty-state">No pending account approvals.</div>';
+
+      renderTeamPerformanceSections(d.performance_sections || [], 'perf-sections');
+    } catch (err) { showToast(err.message, 'error'); }
+  }
+  load();
+</script>
+</body>
+</html>

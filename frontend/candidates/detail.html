@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Candidate Profile — Touchwood World RMS</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+</head>
+<body>
+<div id="app-shell">
+  <div id="detail-root"><div class="card empty-state">Loading persistent candidate profile...</div></div>
+</div>
+
+<!-- Schedule Interview Modal -->
+<div class="modal-backdrop" id="sched-modal">
+  <div class="modal">
+    <div class="modal-header"><h3 class="modal-title" id="sched-modal-title">Schedule Interview Round</h3><button class="close-btn" onclick="closeModal('sched-modal')">×</button></div>
+    <form id="sched-form">
+      <div class="modal-body">
+        <div class="alert alert-info" style="font-size:12.5px">
+          Only the <strong>assigned interviewer</strong> will be allowed to evaluate, pass/fail, reschedule, or cancel this round.
+        </div>
+        <div class="form-group"><label class="form-label">Interview Round *</label><select id="sched-round" class="form-select" required></select></div>
+        <div class="form-group"><label class="form-label">Assign Interviewer *</label><select id="sched-interviewer" class="form-select" required></select></div>
+        <div class="form-grid">
+          <div class="form-group"><label class="form-label">Date &amp; Time *</label><input type="datetime-local" id="sched-at" class="form-input" required /></div>
+          <div class="form-group"><label class="form-label">Mode</label><select id="sched-mode" class="form-select"><option value="video">Video Call</option><option value="in_person">In Person</option><option value="phone">Phone</option></select></div>
+        </div>
+        <div class="form-group"><label class="form-label">Meeting Link / Room Location</label><input id="sched-link" class="form-input" placeholder="https://meet.google.com/... or HQ Room 3B" /></div>
+        <div class="form-group"><label class="form-label">Notes</label><textarea id="sched-notes" class="form-textarea"></textarea></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('sched-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Schedule &amp; Assign Interviewer</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Inline Feedback Evaluation Modal -->
+<div class="modal-backdrop" id="fb-modal">
+  <div class="modal lg">
+    <div class="modal-header"><h3 class="modal-title" id="fb-modal-title">Evaluate Interview Round</h3><button class="close-btn" onclick="closeModal('fb-modal')">×</button></div>
+    <form id="fb-form">
+      <div class="modal-body">
+        <div class="form-grid-3">
+          <div class="form-group"><label class="form-label">Technical Knowledge (1-5)</label><input type="number" id="fb-tech" min="1" max="5" class="form-input" value="4" required /></div>
+          <div class="form-group"><label class="form-label">Communication (1-5)</label><input type="number" id="fb-comm" min="1" max="5" class="form-input" value="4" required /></div>
+          <div class="form-group"><label class="form-label">Problem Solving (1-5)</label><input type="number" id="fb-prob" min="1" max="5" class="form-input" value="4" required /></div>
+          <div class="form-group"><label class="form-label">Relevant Experience (1-5)</label><input type="number" id="fb-exp" min="1" max="5" class="form-input" value="4" required /></div>
+          <div class="form-group"><label class="form-label">Overall Rating (1-5)</label><input type="number" id="fb-overall" step="0.1" min="1" max="5" class="form-input" value="4.0" required /></div>
+          <div class="form-group"><label class="form-label">Round Decision *</label><select id="fb-decision" class="form-select" required><option value="pass">Pass (Unlock Next Round)</option><option value="hold">Hold</option><option value="fail">Fail (Reject)</option></select></div>
+        </div>
+        <div class="form-group">
+          <div class="flex justify-between items-center">
+            <label class="form-label">Interview Notes *</label>
+            <button type="button" class="btn btn-soft btn-sm" onclick="runFeedbackAI()">✨ AI Structure Feedback</button>
+          </div>
+          <textarea id="fb-notes" class="form-textarea" required minlength="5" placeholder="Capture strengths, concerns, and technical examples..."></textarea>
+        </div>
+        <div id="fb-ai-box" style="display:none" class="alert alert-info">
+          <div id="fb-ai-content"></div>
+          <label class="flex items-center gap-2 mt-2" style="font-size:12.5px;font-weight:700">
+            <input type="checkbox" id="fb-ai-approve" /> I review and approve this AI-assisted structured summary
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('fb-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Submit Decision &amp; Feedback</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Reassign Interviewer Modal (Managers/HR Head/CEO only) -->
+<div class="modal-backdrop" id="reassign-iv-modal">
+  <div class="modal">
+    <div class="modal-header"><h3 class="modal-title">Reassign Interviewer</h3><button class="close-btn" onclick="closeModal('reassign-iv-modal')">×</button></div>
+    <form id="reassign-iv-form">
+      <div class="modal-body">
+        <div class="alert alert-info" style="font-size:12.5px">Once reassigned, only the new interviewer can evaluate or edit this round.</div>
+        <div class="form-group"><label class="form-label">New Interviewer *</label><select id="reassign-iv-sel" class="form-select" required></select></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('reassign-iv-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Reassignment</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  const appId = parseInt(new URLSearchParams(location.search).get('id'), 10);
+  const currentUser = initShell('candidates', 'Candidate Profile', 'Clear step-by-step hiring pipeline, assigned interviewers & Groq AI');
+  let DATA = null, HR_USERS = [], activeIvId = null, lastAI = null;
+
+  async function loadProfile() {
+    if (!appId) { document.getElementById('detail-root').innerHTML = '<div class="alert alert-danger">Missing candidate application ID.</div>'; return; }
+    try {
+      const [d, hrs] = await Promise.all([
+        API.get(`/api/candidates/${appId}`),
+        API.get('/api/hierarchy/interviewers'),
+      ]);
+      DATA = d; HR_USERS = hrs;
+      renderProfile();
+    } catch (err) {
+      document.getElementById('detail-root').innerHTML = `<div class="alert alert-danger">${API.esc(err.message)}</div>`;
+    }
+  }
+
+  function renderNextStepCard() {
+    const { application: a, job: j } = DATA;
+    const ns = a.next_step || {};
+
+    if (ns.code === 'selected') {
+      return `<div class="card mb-4" style="border-left:4px solid var(--emerald-600);background:var(--emerald-50)">
+        <div class="flex justify-between items-center" style="flex-wrap:wrap;gap:12px">
+          <div>
+            <h3 class="card-title" style="color:var(--emerald-700)">🎉 Candidate Selected!</h3>
+            <div class="muted" style="font-size:13px;margin-top:4px">All required interview rounds have been completed and passed.</div>
+          </div>
+          <div class="flex gap-2">
+            <button class="btn btn-primary btn-sm" onclick="openOfferModal()">✨ Draft Offer Letter</button>
+            ${DATA.candidate.whatsapp_url ? `<a href="${API.esc(DATA.candidate.whatsapp_url)}" target="_blank" class="btn btn-success btn-sm">WhatsApp</a>` : ''}
+          </div>
+        </div>
+        <div id="offer-box" style="display:none;margin-top:12px"></div>
+      </div>`;
+    }
+    if (ns.code === 'rejected') {
+      return `<div class="card mb-4" style="border-left:4px solid var(--rose-600);background:var(--rose-50)">
+        <h3 class="card-title" style="color:var(--rose-700)">Candidate Rejected</h3>
+        <div class="muted" style="font-size:13px;margin-top:4px">Decision recorded permanently in candidate history.</div>
+      </div>`;
+    }
+    if (ns.code === 'needs_screening') {
+      return `<div class="card mb-4" style="border-left:4px solid var(--purple-600)">
+        <div class="card-header">
+          <div>
+            <span class="badge badge-purple mb-2">NEXT STEP · STAGE 1</span>
+            <h3 class="card-title">HR Screening Decision</h3>
+            <div class="card-sub">Assigned HR: <strong>${API.esc(a.assigned_hr_name)}</strong> · Shortlist to unlock Interview Round 1</div>
+          </div>
+          ${!a.can_edit_screening ? `<span class="badge badge-amber">🔒 Only ${API.esc(a.assigned_hr_name)} can update</span>` : ''}
+        </div>
+        <div class="form-group">
+          <label class="form-label">Screening Notes</label>
+          <textarea id="screening-notes" class="form-textarea" ${a.can_edit_screening ? '' : 'disabled'} placeholder="Add screening observations...">${API.esc(a.screening_notes || '')}</textarea>
+        </div>
+        <div class="flex justify-between items-center" style="flex-wrap:wrap;gap:10px">
+          ${a.can_edit_screening ? `
+          <div class="flex gap-2" style="flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm" onclick="updateScreening('shortlisted')">Shortlist → Unlock Round 1</button>
+            <button class="btn btn-secondary btn-sm" onclick="updateScreening('hr_screening')">Keep in Screening</button>
+            <button class="btn btn-soft btn-sm" onclick="updateScreening('on_hold')">On Hold</button>
+            <button class="btn btn-danger btn-sm" onclick="updateScreening('rejected')">Reject</button>
+          </div>` : `<div class="muted" style="font-size:12.5px">View-only: Assigned to ${API.esc(a.assigned_hr_name)}.</div>`}
+          ${currentUser.hr_level <= 2 ? `
+          <div class="flex gap-2 items-center">
+            <select id="assign-sel" class="form-select" style="width:185px;padding:6px 10px">
+              ${HR_USERS.map(u => `<option value="${u.id}" ${u.id === a.assigned_hr_id ? 'selected' : ''}>${API.esc(u.full_name)}</option>`).join('')}
+            </select>
+            <button class="btn btn-navy btn-sm" onclick="reassignHR()">Reassign HR</button>
+          </div>` : ''}
+        </div>
+      </div>`;
+    }
+
+    // Screening already completed! Show crisp NEXT INTERVIEW ROUND action card
+    let bodyHtml = '';
+    if (ns.code === 'needs_schedule') {
+      bodyHtml = `
+        <div style="background:linear-gradient(135deg, var(--lavender-100), #FFFFFF);border:1px solid var(--lavender-300);border-radius:14px;padding:16px 18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px">
+          <div>
+            <span class="badge badge-purple">NEXT STEP · ROUND ${ns.round_order}</span>
+            <h3 style="margin:6px 0 3px;font-size:18px;color:var(--navy-900)">Schedule ${API.esc(ns.round_name)}</h3>
+            <div class="muted" style="font-size:13px">Previous stage passed! Now pick a date, time, and assign the interviewer who will evaluate <strong>${API.esc(ns.round_name)}</strong>.</div>
+          </div>
+          <button class="btn btn-primary btn-lg" onclick="openScheduleModal(${ns.round_id})">Schedule ${API.esc(ns.round_name)} →</button>
+        </div>
+      `;
+    } else if (ns.code === 'scheduled' || ns.code === 'pending_feedback') {
+      const isMine = (ns.interviewer_id === currentUser.id);
+      bodyHtml = `
+        <div style="background:linear-gradient(135deg, #EFF6FF, #FFFFFF);border:1px solid #BFDBFE;border-radius:14px;padding:16px 18px">
+          <div class="flex justify-between items-center" style="flex-wrap:wrap;gap:12px">
+            <div>
+              <span class="badge ${ns.code === 'pending_feedback' ? 'badge-amber' : 'badge-blue'}">${ns.code === 'pending_feedback' ? 'FEEDBACK PENDING' : 'INTERVIEW SCHEDULED'} · ROUND ${ns.round_order}</span>
+              <h3 style="margin:6px 0 3px;font-size:18px;color:var(--navy-900)">${API.esc(ns.round_name)}</h3>
+              <div style="font-size:13px;color:var(--slate-700)">
+                Assigned Interviewer: <strong>${API.esc(ns.interviewer_name)}</strong>
+                ${ns.scheduled_at ? ` · ${API.fmtDateTime(ns.scheduled_at)}` : ''}
+                ${ns.mode ? ` · ${API.esc(ns.mode)}` : ''}
+                ${ns.meeting_link ? ` · <a href="${API.esc(ns.meeting_link)}" target="_blank">Join Link</a>` : ''}
+              </div>
+            </div>
+            <div class="flex gap-2" style="flex-wrap:wrap;align-items:center">
+              ${isMine
+                ? `<button class="btn btn-primary" onclick="openFeedbackModal(${ns.interview_id})">Evaluate ${API.esc(ns.round_name)} →</button>
+                   <button class="btn btn-secondary btn-sm" onclick="cancelInterview(${ns.interview_id})">Cancel</button>`
+                : `<span class="badge badge-amber" style="padding:7px 12px">🔒 Only ${API.esc(ns.interviewer_name)} can evaluate/edit</span>`}
+              ${currentUser.hr_level <= 2 ? `<button class="btn btn-soft btn-sm" onclick="openReassignIv(${ns.interview_id}, ${ns.interviewer_id || 0})">Reassign Interviewer</button>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (ns.code === 'on_hold') {
+      bodyHtml = `<div class="alert alert-warning"><strong>Candidate is On Hold.</strong> Schedule the next unlocked round whenever ready.
+        <button class="btn btn-primary btn-sm" style="margin-left:10px" onclick="openScheduleModal()">Schedule Next Round</button></div>`;
+    }
+
+    return `
+      <div class="card mb-4">
+        <div class="card-header" style="margin-bottom:12px">
+          <div><h3 class="card-title">Current Next Action</h3><div class="card-sub">Follow this step to move the candidate forward cleanly</div></div>
+          ${currentUser.hr_level <= 2 ? `
+          <div class="flex gap-2 items-center">
+            <span class="muted" style="font-size:12px">HR Owner:</span>
+            <select id="assign-sel" class="form-select" style="width:170px;padding:5px 8px;font-size:12px">
+              ${HR_USERS.map(u => `<option value="${u.id}" ${u.id === a.assigned_hr_id ? 'selected' : ''}>${API.esc(u.full_name)}</option>`).join('')}
+            </select>
+            <button class="btn btn-navy btn-sm" onclick="reassignHR()">Update</button>
+          </div>` : `<span class="badge badge-slate">HR Owner: ${API.esc(a.assigned_hr_name)}</span>`}
+        </div>
+        ${bodyHtml}
+        <div style="margin-top:12px;padding:10px 14px;background:var(--emerald-50);border:1px solid #A7F3D0;border-radius:10px;font-size:12.5px;color:var(--emerald-700)">
+          <strong>✓ HR Screening Completed</strong>
+          ${a.screened_by_name ? `by ${API.esc(a.screened_by_name)}` : ''}
+          ${a.screening_notes ? ` — "${API.esc(a.screening_notes)}"` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderProfile() {
+    const { application: a, candidate: c, job: j, interviews, documents, history } = DATA;
+    const pct = Math.round(a.match_score || 0);
+    const ns = a.next_step || {};
+
+    const stepperHtml = `
+      <div class="stepper">
+        <div class="step-item done"><div>Submitted</div><small style="font-weight:500;opacity:0.8">✓ Done</small></div>
+        <div class="step-item ${a.screening_status === 'shortlisted' ? 'done' : a.screening_status === 'rejected' ? 'rejected' : 'active'}">
+          <div>HR Screening</div>
+          <small style="font-weight:500;opacity:0.8">${a.screening_status === 'shortlisted' ? '✓ Shortlisted' : a.screening_status === 'rejected' ? '✕ Rejected' : 'In Progress'}</small>
+        </div>
+        ${j.rounds.map(r => {
+          let cls = '', sub = '🔒 Locked';
+          if (r.status === 'passed') { cls = 'done'; sub = '✓ Passed'; }
+          else if (r.status === 'failed') { cls = 'rejected'; sub = '✕ Failed'; }
+          else if (r.status === 'scheduled') { cls = 'active'; sub = '📅 ' + (r.assigned_interviewer_name ? r.assigned_interviewer_name.split(' ')[0] : 'Scheduled'); }
+          else if (r.status === 'ready_to_schedule') { cls = 'active'; sub = 'Next Step →'; }
+          return `<div class="step-item ${cls}"><div>${API.esc(r.round_name)}</div><small style="font-weight:500;opacity:0.85">${API.esc(sub)}</small></div>`;
+        }).join('')}
+        <div class="step-item ${a.current_stage === 'selected' ? 'done' : a.current_stage === 'rejected' ? 'rejected' : ''}">
+          <div>Final Outcome</div>
+          <small style="font-weight:500;opacity:0.8">${a.current_stage === 'selected' ? '✓ Selected' : a.current_stage === 'rejected' ? '✕ Rejected' : 'Pending'}</small>
+        </div>
+      </div>
+    `;
+
+    const matchBox = a.match_analysis_json;
+    const resumeAI = a.resume_analysis_json;
+    const qAI = a.ai_questions_json;
+
+    document.getElementById('detail-root').innerHTML = `
+      <div class="card mb-4">
+        <div class="flex justify-between items-center" style="flex-wrap:wrap;gap:16px">
+          <div class="flex items-center gap-3">
+            <div class="avatar lg">${API.esc(c.full_name.split(' ').map(p=>p[0]).slice(0,2).join('').toUpperCase())}</div>
+            <div>
+              <div class="flex items-center gap-2" style="flex-wrap:wrap">
+                <h2 style="margin:0;font-size:21px;font-weight:800;color:var(--navy-900)">${API.esc(c.full_name)}</h2>
+                ${API.stageBadge(a.current_stage)}
+                <span class="badge badge-purple">${API.esc(ns.label || '')}</span>
+              </div>
+              <div class="muted" style="font-size:13px;margin-top:3px">
+                ${API.esc(c.candidate_code)} · Applied for <strong>${API.esc(j.title)}</strong> · ${API.esc(c.location)} · HR Owner: <strong>${API.esc(a.assigned_hr_name)}</strong>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-3">
+            <div class="score-ring" style="--pct:${pct}" data-label="${a.match_score != null ? pct + '%' : '—'}"></div>
+            <div class="flex gap-2" style="flex-wrap:wrap">
+              ${DATA.candidate.whatsapp_url ? `<a href="${API.esc(DATA.candidate.whatsapp_url)}" target="_blank" class="btn btn-success btn-sm">💬 WhatsApp</a>` : ''}
+              ${ns.interview_id ? `<button class="btn btn-soft btn-sm" onclick="downloadICS(${ns.interview_id})">📅 .ics Invite</button><button class="btn btn-secondary btn-sm" onclick="copySlotLink(${ns.interview_id})">🔗 Slot Link</button>` : ''}
+              ${ns.code === 'needs_schedule' ? `<button class="btn btn-primary btn-sm" onclick="openScheduleModal(${ns.round_id})">+ Schedule ${API.esc(ns.round_name)}</button>` : ''}
+              <a href="/candidates/index.html" class="btn btn-secondary btn-sm">← Directory</a>
+            </div>
+          </div>
+        </div>
+        <div class="mt-4">${stepperHtml}</div>
+      </div>
+
+      <div class="grid-2-1">
+        <div>
+          ${renderNextStepCard()}
+
+          <!-- Groq AI Panel -->
+          <div class="card mb-4">
+            <div class="card-header">
+              <div><h3 class="card-title">✨ Groq AI Evaluation Suite</h3><div class="card-sub">AI assists human review — candidates are never automatically rejected</div></div>
+              <div class="flex gap-2" style="flex-wrap:wrap">
+                <button class="btn btn-soft btn-sm" onclick="runResumeAI()">Analyze Resume</button>
+                <button class="btn btn-primary btn-sm" onclick="runMatchAI()">Run Job Match</button>
+                <button class="btn btn-secondary btn-sm" onclick="runQuestionsAI()">Generate Questions</button>
+              </div>
+            </div>
+            <div id="ai-output">
+              ${matchBox ? `
+                <div class="alert alert-info">
+                  <strong>Job Match: ${matchBox.match_percentage}%</strong> (${API.esc(matchBox.provider)})<br/>
+                  ${API.esc(matchBox.relevance_explanation)}
+                </div>
+                <div class="grid-2">
+                  <div><div class="form-label mb-2">Matching Skills</div><div class="tags-wrap">${(matchBox.matching_skills||[]).map(s=>`<span class="tag match">${API.esc(s)}</span>`).join('') || '<span class="muted">None</span>'}</div></div>
+                  <div><div class="form-label mb-2">Missing / Probe Skills</div><div class="tags-wrap">${(matchBox.missing_skills||[]).map(s=>`<span class="tag missing">${API.esc(s)}</span>`).join('') || '<span class="muted">None</span>'}</div></div>
+                </div>
+              ` : '<p class="muted">Click <strong>Run Job Match</strong>, <strong>Analyze Resume</strong>, or <strong>Generate Questions</strong> to run Groq AI on this candidate.</p>'}
+              ${resumeAI ? `
+                <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--slate-200)">
+                  <div class="flex justify-between items-center mb-2"><strong>Editable Resume Analysis Summary</strong><button class="btn btn-success btn-sm" onclick="saveResumeAnalysis()">Save Edits</button></div>
+                  <textarea id="resume-ai-summary" class="form-textarea">${API.esc(resumeAI.summary || '')}</textarea>
+                </div>` : ''}
+              ${qAI ? `
+                <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--slate-200)">
+                  <strong>Generated Interview Questions</strong>
+                  <ul style="font-size:12.5px;padding-left:18px;margin-top:8px">
+                    ${(qAI.technical_questions||[]).map(q=>`<li><strong>[Tech]</strong> ${API.esc(q)}</li>`).join('')}
+                    ${(qAI.scenario_based_questions||[]).map(q=>`<li><strong>[Scenario]</strong> ${API.esc(q)}</li>`).join('')}
+                  </ul>
+                </div>` : ''}
+            </div>
+          </div>
+
+          <!-- Interviews & Immutable Feedback History -->
+          <div class="card">
+            <div class="card-header">
+              <div><h3 class="card-title">Interview Rounds &amp; Immutable Feedback</h3><div class="card-sub">Only the assigned interviewer can evaluate, reschedule, or cancel a round</div></div>
+              ${ns.code === 'needs_schedule' ? `<button class="btn btn-soft btn-sm" onclick="openScheduleModal(${ns.round_id})">+ Schedule ${API.esc(ns.round_name)}</button>` : ''}
+            </div>
+            ${interviews.length ? interviews.map(iv => `
+              <div style="border:1px solid var(--lavender-200);border-radius:12px;padding:14px;margin-bottom:12px">
+                <div class="flex justify-between items-center" style="flex-wrap:wrap;gap:8px">
+                  <div>
+                    <strong>${API.esc(iv.round_name)}</strong> ${API.statusBadge(iv.status)}
+                    <div class="muted" style="font-size:12px">${API.fmtDateTime(iv.scheduled_at)} · Assigned Interviewer: <strong>${API.esc(iv.interviewer_name)}</strong> · ${API.esc(iv.mode)}</div>
+                  </div>
+                  <div class="flex gap-2" style="align-items:center;flex-wrap:wrap">
+                    ${!iv.feedbacks.length && iv.status !== 'cancelled' ? (
+                      iv.can_edit
+                        ? `<button class="btn btn-primary btn-sm" onclick="openFeedbackModal(${iv.id})">Evaluate Round</button>
+                           <button class="btn btn-danger btn-sm" onclick="cancelInterview(${iv.id})">Cancel</button>`
+                        : `<span class="badge badge-amber">🔒 Assigned to ${API.esc(iv.interviewer_name)}</span>`
+                    ) : ''}
+                    ${!iv.feedbacks.length && iv.status !== 'cancelled' && currentUser.hr_level <= 2
+                      ? `<button class="btn btn-soft btn-sm" onclick="openReassignIv(${iv.id}, ${iv.interviewer_id || 0})">Reassign</button>` : ''}
+                  </div>
+                </div>
+                ${iv.feedbacks.length ? iv.feedbacks.map(f => `
+                  <div style="margin-top:10px;background:var(--lavender-50);border-radius:10px;padding:10px 12px;font-size:12.5px">
+                    <div class="flex justify-between"><strong>Decision: ${API.statusBadge(f.decision)} · Rating: ${f.overall_rating}/5</strong><span class="muted">Evaluated by ${API.esc(f.submitted_by_name)} · ${API.fmtDate(f.submitted_at)}</span></div>
+                    <div class="mt-2 muted">Tech: ${f.technical_knowledge}/5 · Comm: ${f.communication}/5 · Problem Solving: ${f.problem_solving}/5 · Rel. Exp: ${f.relevant_experience}/5</div>
+                    <div class="mt-2">${API.esc(f.notes)}</div>
+                  </div>`).join('') : (iv.status === 'cancelled' ? `<div class="muted mt-2" style="font-size:12px">Cancelled: ${API.esc(iv.cancellation_reason || '—')}</div>` : '<div class="muted mt-2" style="font-size:12px">⏳ Feedback pending for this round.</div>')}
+              </div>`).join('') : '<div class="empty-state">No interviews scheduled yet.</div>'}
+          </div>
+        </div>
+
+        <!-- Right Sidebar Column -->
+        <div>
+          <div class="card mb-4">
+            <h3 class="card-title mb-3">Candidate Details</h3>
+            <div style="font-size:13px;display:flex;flex-direction:column;gap:8px">
+              <div><strong>Email:</strong> ${API.esc(c.email)}</div>
+              <div><strong>Phone:</strong> ${API.esc(c.phone)}</div>
+              <div><strong>Experience:</strong> ${c.total_experience} yrs total (${c.relevant_experience} relevant)</div>
+              <div><strong>Company:</strong> ${API.esc(c.current_company || '—')}</div>
+              <div><strong>Notice Period:</strong> ${API.esc(c.notice_period || '—')}</div>
+              <div><strong>Salary (Cur / Exp):</strong> ${API.esc(c.current_salary || '—')} / ${API.esc(c.expected_salary || '—')}</div>
+              <div><strong>Education:</strong> ${API.esc(c.education || '—')}</div>
+              <div><strong>University:</strong> ${API.esc(c.university || '—')} ${c.graduation_year ? `(${c.graduation_year})` : ''}</div>
+              <div><strong>Source:</strong> <span class="badge badge-slate">${API.esc(c.source)}</span></div>
+            </div>
+            <div class="mt-3"><div class="form-label mb-2">Technical Skills</div><div class="tags-wrap">${(c.technical_skills||[]).map(s=>`<span class="tag">${API.esc(s)}</span>`).join('') || '<span class="muted">—</span>'}</div></div>
+            <div class="mt-3"><div class="form-label mb-2">Professional Skills</div><div class="tags-wrap">${(c.professional_skills||[]).map(s=>`<span class="tag">${API.esc(s)}</span>`).join('') || '<span class="muted">—</span>'}</div></div>
+          </div>
+          <div class="card mb-4">
+            <h3 class="card-title mb-3">Documents &amp; Resumes</h3>
+            ${documents.length ? documents.map(doc => `
+              <div class="flex justify-between items-center mb-2" style="padding:8px 10px;background:var(--slate-50);border-radius:8px;font-size:12.5px">
+                <div style="min-width:0"><strong style="display:block;overflow:hidden;text-overflow:ellipsis">${API.esc(doc.original_filename)}</strong><span class="muted">${Math.round(doc.file_size/1024)} KB</span></div>
+                <button class="btn btn-soft btn-sm" onclick="downloadDoc(${doc.id}, '${API.esc(doc.original_filename)}')">Download</button>
+              </div>`).join('') : '<div class="muted" style="font-size:12.5px">No files attached.</div>'}
+          </div>
+          <div class="card">
+            <h3 class="card-title mb-3">Complete Candidate History</h3>
+            <div class="feed-list">
+              ${history.map(h => `<div class="feed-item"><div class="feed-dot"></div><div><div class="feed-text">${API.esc(h.summary)}</div><div class="feed-time">${API.esc(h.actor_name)} · ${API.fmtDateTime(h.created_at)}</div></div></div>`).join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  async function updateScreening(decision) {
+    try {
+      await API.put(`/api/candidates/${appId}/screening`, { decision, notes: document.getElementById('screening-notes').value });
+      showToast(`Screening updated to ${decision.replace('_', ' ')}!`, 'success');
+      loadProfile();
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+  async function reassignHR() {
+    try {
+      await API.put(`/api/candidates/${appId}/assign`, { assigned_hr_id: parseInt(document.getElementById('assign-sel').value, 10) });
+      showToast('Candidate HR owner updated!', 'success');
+      loadProfile();
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+  async function runResumeAI() {
+    showToast('Analyzing resume with Groq AI...', 'info');
+    try { await API.post('/api/ai/resume-analyze', { application_id: appId }); showToast('Resume analysis ready!', 'success'); loadProfile(); }
+    catch (e) { showToast(e.message, 'error'); }
+  }
+  async function runMatchAI() {
+    showToast('Computing job match score...', 'info');
+    try { await API.post('/api/ai/job-match', { application_id: appId }); showToast('Job match complete!', 'success'); loadProfile(); }
+    catch (e) { showToast(e.message, 'error'); }
+  }
+  async function runQuestionsAI() {
+    showToast('Generating interview questions...', 'info');
+    try { await API.post('/api/ai/interview-questions', { application_id: appId }); showToast('Questions generated!', 'success'); loadProfile(); }
+    catch (e) { showToast(e.message, 'error'); }
+  }
+  async function saveResumeAnalysis() {
+    const updated = { ...(DATA.application.resume_analysis_json || {}), summary: document.getElementById('resume-ai-summary').value };
+    try { await API.put(`/api/candidates/${appId}/resume-analysis`, { resume_analysis: updated }); showToast('Edited analysis saved!', 'success'); }
+    catch (e) { showToast(e.message, 'error'); }
+  }
+
+  function openScheduleModal(preferredRoundId = null) {
+    const eligible = DATA.job.rounds.filter(r => r.unlocked && r.status !== 'passed' && r.status !== 'failed');
+    if (!eligible.length) { showToast('No pending unlocked round available to schedule.', 'warning'); return; }
+    document.getElementById('sched-round').innerHTML = DATA.job.rounds.map(r => {
+      if (r.status === 'passed') return `<option value="${r.id}" disabled>${API.esc(r.round_name)} — Already Passed ✓</option>`;
+      if (!r.unlocked) return `<option value="${r.id}" disabled>${API.esc(r.round_name)} — Locked 🔒</option>`;
+      const sel = (preferredRoundId && r.id === preferredRoundId) || (!preferredRoundId && r.id === eligible[0].id) ? 'selected' : '';
+      return `<option value="${r.id}" ${sel}>${API.esc(r.round_name)} (${r.duration_minutes}m) — Ready</option>`;
+    }).join('');
+    document.getElementById('sched-interviewer').innerHTML = HR_USERS.map(u => `<option value="${u.id}">${API.esc(u.full_name)} (L${u.hr_level} — ${API.esc(u.designation)})</option>`).join('');
+    const dt = new Date(Date.now() + 86400000); dt.setMinutes(0,0,0);
+    document.getElementById('sched-at').value = dt.toISOString().slice(0,16);
+    openModal('sched-modal');
+  }
+  document.getElementById('sched-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await API.post('/api/interviews/schedule', {
+        application_id: appId,
+        round_id: parseInt(document.getElementById('sched-round').value, 10),
+        interviewer_id: parseInt(document.getElementById('sched-interviewer').value, 10),
+        scheduled_at: new Date(document.getElementById('sched-at').value).toISOString(),
+        mode: document.getElementById('sched-mode').value,
+        meeting_link: document.getElementById('sched-link').value,
+        notes: document.getElementById('sched-notes').value,
+      });
+      showToast(res.message, 'success'); closeModal('sched-modal'); loadProfile();
+    } catch (err) { showToast(err.message, 'error'); }
+  });
+
+  function openFeedbackModal(ivId) {
+    activeIvId = ivId;
+    lastAI = null;
+    const iv = DATA.interviews.find(x => x.id === ivId);
+    document.getElementById('fb-modal-title').textContent = `Evaluate: ${DATA.candidate.full_name} — ${iv.round_name}`;
+    document.getElementById('fb-notes').value = '';
+    document.getElementById('fb-ai-box').style.display = 'none';
+    document.getElementById('fb-ai-approve').checked = false;
+    openModal('fb-modal');
+  }
+  async function runFeedbackAI() {
+    const notes = document.getElementById('fb-notes').value.trim();
+    if (notes.length < 5) { showToast('Enter interview notes first.', 'warning'); return; }
+    const iv = DATA.interviews.find(x => x.id === activeIvId);
+    try {
+      lastAI = await API.post('/api/ai/feedback-assistant', {
+        candidate_name: DATA.candidate.full_name, job_title: DATA.job.title, round_name: iv.round_name,
+        interview_notes: notes,
+        scores: {
+          technical_knowledge: document.getElementById('fb-tech').value,
+          communication: document.getElementById('fb-comm').value,
+          problem_solving: document.getElementById('fb-prob').value,
+          relevant_experience: document.getElementById('fb-exp').value,
+          overall_rating: document.getElementById('fb-overall').value,
+        },
+      });
+      document.getElementById('fb-ai-content').innerHTML = `<strong>AI Structured Summary</strong><p style="margin:6px 0">${API.esc(lastAI.summary)}</p><strong>Strengths:</strong> ${(lastAI.strengths||[]).map(s=>API.esc(s)).join(' · ')}`;
+      document.getElementById('fb-ai-box').style.display = 'block';
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+  document.getElementById('fb-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await API.post(`/api/interviews/${activeIvId}/feedback`, {
+        technical_knowledge: parseInt(document.getElementById('fb-tech').value, 10),
+        communication: parseInt(document.getElementById('fb-comm').value, 10),
+        problem_solving: parseInt(document.getElementById('fb-prob').value, 10),
+        relevant_experience: parseInt(document.getElementById('fb-exp').value, 10),
+        overall_rating: parseFloat(document.getElementById('fb-overall').value),
+        notes: document.getElementById('fb-notes').value.trim(),
+        decision: document.getElementById('fb-decision').value,
+        ai_summary_json: lastAI,
+        ai_approved: document.getElementById('fb-ai-approve').checked,
+      });
+      showToast(res.message, 'success'); closeModal('fb-modal'); loadProfile();
+    } catch (err) { showToast(err.message, 'error'); }
+  });
+
+  async function cancelInterview(ivId) {
+    const reason = prompt('Enter cancellation reason:');
+    if (!reason || reason.trim().length < 3) return;
+    try { await API.put(`/api/interviews/${ivId}/cancel`, { reason: reason.trim() }); showToast('Interview cancelled.', 'success'); loadProfile(); }
+    catch (e) { showToast(e.message, 'error'); }
+  }
+
+  function openReassignIv(ivId, curIntId) {
+    activeIvId = ivId;
+    document.getElementById('reassign-iv-sel').innerHTML = HR_USERS.map(u => `<option value="${u.id}" ${u.id === curIntId ? 'selected' : ''}>${API.esc(u.full_name)} (L${u.hr_level})</option>`).join('');
+    openModal('reassign-iv-modal');
+  }
+  document.getElementById('reassign-iv-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await API.put(`/api/interviews/${activeIvId}/reassign`, { interviewer_id: parseInt(document.getElementById('reassign-iv-sel').value, 10) });
+      showToast(res.message, 'success'); closeModal('reassign-iv-modal'); loadProfile();
+    } catch (err) { showToast(err.message, 'error'); }
+  });
+
+  async function downloadDoc(docId, fname) {
+    try { await API.downloadFile(`/api/candidates/documents/${docId}/download`, fname); }
+    catch (e) { showToast(e.message, 'error'); }
+  }
+
+  async function downloadICS(ivId) {
+    try { await API.downloadFile(`/api/interviews/${ivId}/calendar.ics`, `touchwood_interview_${ivId}.ics`); showToast('Calendar invite downloaded!', 'success'); }
+    catch (e) { showToast(e.message, 'error'); }
+  }
+
+  async function copySlotLink(ivId) {
+    const base = Date.now() + 86400000;
+    const slots = [0, 3, 24].map(h => { const d = new Date(base + h * 3600000); d.setMinutes(0,0,0); return d.toISOString(); });
+    try {
+      const res = await API.post(`/api/interviews/${ivId}/slot-link`, { slots });
+      await navigator.clipboard.writeText(res.slot_url);
+      showToast('Self-scheduling slot link copied! Share with candidate.', 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  async function openOfferModal() {
+    const sal = prompt('Enter offered compensation (e.g., ₹6 LPA):', DATA.candidate.expected_salary || '₹6 LPA');
+    if (!sal) return;
+    const jd = prompt('Enter joining date (e.g., 15 Jan 2027):', '15 Jan 2027');
+    if (!jd) return;
+    try {
+      const res = await API.post('/api/ai/offer-letter', { application_id: appId, offered_salary: sal, joining_date: jd });
+      const box = document.getElementById('offer-box');
+      box.style.display = 'block';
+      box.innerHTML = `<div class="card" style="background:#fff"><div class="flex justify-between items-center mb-2"><strong>Offer Letter Draft (${API.esc(res.provider)})</strong><button class="btn btn-soft btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('offer-text').value);showToast('Offer letter copied!','success')">Copy</button></div><textarea id="offer-text" class="form-textarea" style="min-height:220px">${API.esc(res.offer_letter)}</textarea></div>`;
+      showToast('Offer letter draft ready!', 'success');
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  loadProfile();
+</script>
+</body>
+</html>

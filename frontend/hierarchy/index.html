@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Organisation Hierarchy — Touchwood World RMS</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+</head>
+<body>
+<div id="app-shell">
+  <div class="tabs">
+    <button class="tab-btn active" onclick="showTab('tree', this)">Visual Org Chart</button>
+    <button class="tab-btn" id="tab-approvals" onclick="showTab('approvals', this)">Pending Approvals</button>
+    <button class="tab-btn" onclick="showTab('directory', this)">HR Team Directory</button>
+  </div>
+
+  <div id="pane-tree" class="card">
+    <div class="card-header">
+      <div><h3 class="card-title">Touchwood World Reporting Hierarchy</h3><div class="card-sub">Live approved structure with recursive team recruitment metrics</div></div>
+      <div class="flex gap-2">
+        <span class="badge badge-navy">L0 CEO</span>
+        <span class="badge badge-purple">L1 HR Head</span>
+        <span class="badge badge-blue">L2 Sr. HR Mgr</span>
+        <span class="badge badge-emerald">L3 HR Exec</span>
+      </div>
+    </div>
+    <div class="org-tree" id="org-tree-root">Loading hierarchy...</div>
+  </div>
+
+  <div id="pane-approvals" class="card" style="display:none">
+    <div class="card-header"><div><h3 class="card-title">Registration Approval Queue</h3><div class="card-sub">Approved users automatically join the organisation chart</div></div></div>
+    <div id="approvals-wrap"></div>
+  </div>
+
+  <div id="pane-directory" class="card" style="display:none">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Employee</th><th>Level</th><th>Designation</th><th>Reporting Manager</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody id="dir-body"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Reassign Manager Modal -->
+<div class="modal-backdrop" id="mgr-modal">
+  <div class="modal">
+    <div class="modal-header"><h3 class="modal-title" id="mgr-modal-title">Update Reporting Manager</h3><button class="close-btn" onclick="closeModal('mgr-modal')">×</button></div>
+    <form id="mgr-form">
+      <div class="modal-body">
+        <div class="alert alert-info">Historical reporting relationships are preserved in <code>employee_hierarchy</code>.</div>
+        <div class="form-group"><label class="form-label">New Reporting Manager</label><select id="mgr-sel" class="form-select" required></select></div>
+        <div class="form-group"><label class="form-label">Change Reason</label><input id="mgr-reason" class="form-input" value="Team restructuring" /></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('mgr-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Relationship</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- History Modal -->
+<div class="modal-backdrop" id="hist-modal">
+  <div class="modal">
+    <div class="modal-header"><h3 class="modal-title">Reporting History</h3><button class="close-btn" onclick="closeModal('hist-modal')">×</button></div>
+    <div class="modal-body" id="hist-body"></div>
+  </div>
+</div>
+
+<script>
+  const user = initShell('hierarchy', 'Organisation Hierarchy', 'Reporting tree, account approvals & team statistics');
+  if (user.hr_level > 2) document.getElementById('tab-approvals').style.display = 'none';
+  let ALL_USERS = [], targetEmpId = null;
+
+  function showTab(name, btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    ['tree','approvals','directory'].forEach(p => document.getElementById('pane-' + p).style.display = p === name ? 'block' : 'none');
+    if (name === 'approvals') loadApprovals();
+    if (name === 'directory') loadDirectory();
+  }
+
+  function renderNode(node) {
+    const s = node.stats || {};
+    const childrenHtml = (node.children && node.children.length)
+      ? `<div class="org-children">${node.children.map(renderNode).join('')}</div>` : '';
+    return `
+      <div>
+        <div class="org-node-card level-${node.hr_level}">
+          <div class="flex items-center gap-2">
+            <div class="avatar sm">${API.esc(node.avatar_initials)}</div>
+            <div style="flex:1;min-width:0">
+              <div style="font-weight:700;color:var(--navy-900);font-size:13.5px">${API.esc(node.full_name)} ${node.account_status==='pending'?'<span class="badge badge-amber">Pending</span>':''}</div>
+              <div class="muted" style="font-size:11px">${API.esc(node.designation)} · ${API.esc(node.employee_id)}</div>
+            </div>
+            ${user.hr_level <= 1 && node.hr_level > 0 ? `<button class="btn btn-soft btn-sm" onclick="openMgrModal(${node.id}, '${API.esc(node.full_name)}')">Edit</button>` : ''}
+          </div>
+          <div class="flex gap-2 mt-2" style="flex-wrap:wrap;font-size:11px">
+            <span class="badge badge-purple">${s.team_candidates || 0} Candidates</span>
+            <span class="badge badge-emerald">${s.team_selected || 0} Selected</span>
+            <span class="badge badge-blue">${s.team_interviews || 0} Interviews</span>
+            ${s.team_size ? `<span class="badge badge-slate">Team: ${s.team_size}</span>` : ''}
+          </div>
+        </div>
+        ${childrenHtml}
+      </div>
+    `;
+  }
+
+  async function loadTree() {
+    try {
+      const res = await API.get('/api/hierarchy/tree');
+      document.getElementById('org-tree-root').innerHTML = res.tree.length
+        ? res.tree.map(renderNode).join('')
+        : '<div class="empty-state">No hierarchy nodes visible.</div>';
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  async function loadApprovals() {
+    try {
+      const rows = await API.get('/api/hierarchy/approvals?status=pending');
+      document.getElementById('approvals-wrap').innerHTML = rows.length ? rows.map(r => `
+        <div class="feed-item" style="align-items:center">
+          <div class="avatar">${API.esc(r.user.avatar_initials)}</div>
+          <div style="flex:1">
+            <strong>${API.esc(r.user.full_name)}</strong> (${API.esc(r.user.employee_id)}) — Level ${r.user.hr_level}
+            <div class="muted" style="font-size:12px">${API.esc(r.user.email)} · Requested Manager: ${API.esc(r.requested_manager ? r.requested_manager.full_name : '—')}</div>
+          </div>
+          <div class="flex gap-2">
+            <button class="btn btn-success btn-sm" onclick="decideApproval(${r.id}, 'approved')">Approve</button>
+            <button class="btn btn-danger btn-sm" onclick="decideApproval(${r.id}, 'rejected')">Reject</button>
+          </div>
+        </div>`).join('') : '<div class="empty-state">No pending registration approvals.</div>';
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  async function decideApproval(id, decision) {
+    try {
+      await API.post(`/api/hierarchy/approvals/${id}/decide`, { decision, remarks: `${decision} via Hierarchy page` });
+      showToast(`Account ${decision}!`, 'success');
+      loadApprovals(); loadTree();
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  async function loadDirectory() {
+    try {
+      ALL_USERS = await API.get('/api/hierarchy/users');
+      document.getElementById('dir-body').innerHTML = ALL_USERS.map(u => `<tr>
+        <td><strong>${API.esc(u.full_name)}</strong> ${u.is_demo?'<span class="badge badge-demo">DEMO</span>':''}<div class="muted" style="font-size:11px">${API.esc(u.employee_id)} · ${API.esc(u.email)}</div></td>
+        <td><span class="badge badge-slate">Level ${u.hr_level}</span></td>
+        <td>${API.esc(u.designation)}</td>
+        <td>${API.esc(u.reporting_manager_name || '—')}</td>
+        <td>${API.statusBadge(u.account_status)}</td>
+        <td>
+          <div class="flex gap-2">
+            <button class="btn btn-secondary btn-sm" onclick="viewHistory(${u.id})">History</button>
+            ${user.hr_level <= 1 && u.hr_level > 0 ? `<button class="btn btn-soft btn-sm" onclick="openMgrModal(${u.id}, '${API.esc(u.full_name)}')">Assign Mgr</button>` : ''}
+          </div>
+        </td>
+      </tr>`).join('');
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  async function openMgrModal(empId, name) {
+    targetEmpId = empId;
+    if (!ALL_USERS.length) ALL_USERS = await API.get('/api/hierarchy/users');
+    document.getElementById('mgr-modal-title').textContent = `Update Manager: ${name}`;
+    document.getElementById('mgr-sel').innerHTML = ALL_USERS
+      .filter(u => u.id !== empId && u.account_status === 'active')
+      .map(u => `<option value="${u.id}">${API.esc(u.full_name)} (L${u.hr_level} — ${API.esc(u.designation)})</option>`).join('');
+    openModal('mgr-modal');
+  }
+  document.getElementById('mgr-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await API.put(`/api/hierarchy/users/${targetEmpId}/manager`, {
+        manager_id: parseInt(document.getElementById('mgr-sel').value, 10),
+        reason: document.getElementById('mgr-reason').value,
+      });
+      showToast('Reporting manager updated (history preserved)!', 'success');
+      closeModal('mgr-modal'); loadTree(); loadDirectory();
+    } catch (err) { showToast(err.message, 'error'); }
+  });
+
+  async function viewHistory(uid) {
+    const rows = await API.get(`/api/hierarchy/users/${uid}/history`);
+    document.getElementById('hist-body').innerHTML = rows.length ? rows.map(r => `
+      <div class="feed-item">
+        <div class="feed-dot"></div>
+        <div>
+          <strong>Manager: ${API.esc(r.manager_name)}</strong> ${r.is_active ? '<span class="badge badge-emerald">Current</span>' : '<span class="badge badge-slate">Historical</span>'}
+          <div class="feed-time">From ${API.fmtDate(r.effective_from)} ${r.effective_to ? 'to ' + API.fmtDate(r.effective_to) : '· Active'} · ${API.esc(r.change_reason || '')}</div>
+        </div>
+      </div>`).join('') : '<div class="empty-state">No hierarchy history entries yet.</div>';
+    openModal('hist-modal');
+  }
+
+  loadTree();
+</script>
+</body>
+</html>
+

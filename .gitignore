@@ -1,0 +1,34 @@
+# Secrets & Environment Files (NEVER commit!)
+.env
+backend/.env
+*.env.local
+*.env.production
+
+# Local SQLite Database & Journals
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Uploaded Candidate Resumes / Documents
+backend/uploads/
+uploads/
+
+# Python Bytecode & Caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual Environments
+.venv/
+venv/
+env/
+
+# IDE & OS Files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

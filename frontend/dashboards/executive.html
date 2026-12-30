@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HR Executive Dashboard — Touchwood World RMS</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script src="/assets/js/charts.js"></script>
+</head>
+<body>
+<div id="app-shell">
+  <div id="hero-slot"></div>
+  <div class="kpi-grid" id="kpi-grid"></div>
+
+  <div class="grid-analytics">
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">My Hiring Trend</h3><div class="card-sub">Personal applications, interviews &amp; hires</div></div></div>
+      <div class="chart-box"><canvas id="trends-chart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">My Pipeline Stages</h3><div class="card-sub">Assigned candidate breakdown</div></div></div>
+      <div class="doughnut-wrap">
+        <canvas id="stage-chart"></canvas>
+        <div class="doughnut-center" id="stage-center"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">My Funnel</h3><div class="card-sub">Personal conversion</div></div></div>
+      <div id="funnel-box"></div>
+    </div>
+  </div>
+
+  <div class="grid-2-1">
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">My Assigned Candidates</h3><div class="card-sub">Active applications assigned to you</div></div><a href="/candidates/index.html" class="btn btn-soft btn-sm">View All →</a></div>
+      <div class="table-wrap"><table class="data-table"><thead><tr><th>Candidate</th><th>Position</th><th>Stage</th><th>Match</th><th></th></tr></thead><tbody id="my-cands"></tbody></table></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Upcoming Interviews &amp; Alerts</h3><div class="card-sub">Your personal schedule</div></div><a href="/interviews/index.html" class="btn btn-soft btn-sm">Calendar →</a></div>
+      <div id="pending-fb-list" class="mb-3"></div>
+      <div id="upcoming-list" class="feed-list"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div><h3 class="card-title">My Recent Activities</h3><div class="card-sub">Personal audit log</div></div></div>
+    <div id="activity-feed" class="feed-list"></div>
+  </div>
+</div>
+
+<script>
+  const user = initShell('dashboard', 'HR Executive Dashboard', 'Personal candidate pipeline, interviews & feedback tasks');
+  document.getElementById('hero-slot').innerHTML = renderHeroBanner(user, '✨', 'HR Executive Dashboard', 'Your Personal Candidate Pipeline & Interviews');
+
+  async function load() {
+    try {
+      const d = await API.get('/api/dashboards/executive');
+      const k = d.kpis;
+      document.getElementById('kpi-grid').innerHTML = `
+        <div class="kpi-card"><div class="kpi-row"><div class="kpi-icon">👥</div><div><div class="kpi-label">My Candidates</div><div class="kpi-value">${k.total_applications}</div></div></div><div class="kpi-foot">${k.awaiting_screening} awaiting screening</div></div>
+        <div class="kpi-card blue"><div class="kpi-row"><div class="kpi-icon">📅</div><div><div class="kpi-label">Interviews</div><div class="kpi-value">${k.total_interviews}</div></div></div><div class="kpi-foot">${k.upcoming_interviews} upcoming</div></div>
+        <div class="kpi-card emerald"><div class="kpi-row"><div class="kpi-icon">✓</div><div><div class="kpi-label">Selected</div><div class="kpi-value">${k.selected}</div></div></div><div class="kpi-foot">${k.selection_conversion_pct}% conversion</div></div>
+        <div class="kpi-card rose"><div class="kpi-row"><div class="kpi-icon">✕</div><div><div class="kpi-label">Rejected</div><div class="kpi-value">${k.rejected}</div></div></div><div class="kpi-foot">${k.on_hold} on hold</div></div>
+        <div class="kpi-card amber"><div class="kpi-row"><div class="kpi-icon">⏳</div><div><div class="kpi-label">Pending Feedback</div><div class="kpi-value">${k.pending_feedback}</div></div></div><div class="kpi-foot">Submit to unlock next round</div></div>
+      `;
+
+      makeHiringTrendCombo('trends-chart', d.monthly_trends || []);
+      const sd = d.stage_distribution || [];
+      makeDoughnutChart('stage-chart', sd.map(s => s.stage.replace(/_/g, ' ')), sd.map(s => s.count), 'stage-center', 'Mine');
+      renderVisualFunnel(d.funnel || [], 'funnel-box');
+
+      document.getElementById('my-cands').innerHTML = d.my_candidates.length
+        ? d.my_candidates.map(c => `<tr>
+            <td><strong>${API.esc(c.full_name)}</strong></td>
+            <td>${API.esc(c.job_title)}</td>
+            <td>${API.stageBadge(c.current_stage)}</td>
+            <td>${c.match_score != null ? `<span class="badge badge-purple">${c.match_score}%</span>` : '—'}</td>
+            <td><a href="/candidates/detail.html?id=${c.application_id}" class="btn btn-secondary btn-sm">Open</a></td>
+          </tr>`).join('')
+        : '<tr><td colspan="5" class="empty-state">No candidates assigned yet.</td></tr>';
+
+      document.getElementById('pending-fb-list').innerHTML = d.pending_feedback_items.length
+        ? d.pending_feedback_items.map(i => `<div class="alert alert-warning flex justify-between items-center"><span><strong>${API.esc(i.candidate_name)}</strong> (${API.esc(i.round_name)}) needs feedback</span><a href="/interviews/index.html?view=pending_feedback" class="btn btn-sm btn-primary">Evaluate</a></div>`).join('')
+        : '<div class="alert alert-success">All completed interviews have feedback submitted!</div>';
+
+      document.getElementById('upcoming-list').innerHTML = d.upcoming_interviews.length
+        ? d.upcoming_interviews.map(i => `<div class="feed-item"><div class="feed-icon blue">📅</div><div style="flex:1"><div class="feed-text"><strong>${API.esc(i.candidate_name)}</strong> — ${API.esc(i.round_name)}</div><div class="feed-time">${API.fmtDateTime(i.scheduled_at)} · ${API.esc(i.mode)}</div></div></div>`).join('')
+        : '<div class="muted" style="font-size:12.5px">No upcoming interviews scheduled.</div>';
+
+      renderActivityFeed(d.recent_activities || [], 'activity-feed');
+    } catch (err) { showToast(err.message, 'error'); }
+  }
+  load();
+</script>
+</body>
+</html>

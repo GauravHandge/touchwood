@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Candidates — Touchwood World RMS</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+</head>
+<body>
+<div id="app-shell">
+  <div class="card">
+    <div class="toolbar">
+      <div class="toolbar-group" style="flex:1">
+        <input type="text" id="search-input" class="form-input" style="max-width:280px" placeholder="Search name, email, code, job..." oninput="debouncedLoad()" />
+        <select id="stage-filter" class="form-select" style="max-width:190px" onchange="loadCandidates()">
+          <option value="all">All Stages</option>
+          <option value="application_submitted">Application Submitted</option>
+          <option value="hr_screening">HR Screening</option>
+          <option value="shortlisted">Shortlisted</option>
+          <option value="interview_in_progress">Interview In Progress</option>
+          <option value="final_hr_round">Final HR Round</option>
+          <option value="selected">Selected</option>
+          <option value="on_hold">On Hold</option>
+          <option value="rejected">Rejected</option>
+        </select>
+        <select id="job-filter" class="form-select" style="max-width:220px" onchange="loadCandidates()">
+          <option value="">All Job Positions</option>
+        </select>
+      </div>
+      <div class="toolbar-group">
+        <button class="btn btn-soft" onclick="openShareModal()">Share Public Link</button>
+        <button class="btn btn-primary" onclick="openModal('add-modal')">+ Add Candidate</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr><th>Candidate</th><th>Position</th><th>Experience</th><th>HR Owner</th><th>Next Step / Round</th><th>AI Match</th><th>Applied</th><th>Action</th></tr>
+        </thead>
+        <tbody id="candidates-body"><tr><td colspan="8" class="empty-state">Loading candidates...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Add Candidate Modal -->
+<div class="modal-backdrop" id="add-modal">
+  <div class="modal lg">
+    <div class="modal-header"><h3 class="modal-title">Add Candidate Manually</h3><button class="close-btn" onclick="closeModal('add-modal')">×</button></div>
+    <form id="add-form">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group"><label class="form-label">Full Name *</label><input name="full_name" class="form-input" required /></div>
+          <div class="form-group"><label class="form-label">Email *</label><input type="email" name="email" class="form-input" required /></div>
+          <div class="form-group"><label class="form-label">Phone *</label><input name="phone" class="form-input" required /></div>
+          <div class="form-group"><label class="form-label">Location *</label><input name="location" class="form-input" required /></div>
+          <div class="form-group"><label class="form-label">Job Position *</label><select name="job_position_id" id="add-job-sel" class="form-select" required></select></div>
+          <div class="form-group"><label class="form-label">Assign HR Executive</label><select name="assigned_hr_id" id="add-hr-sel" class="form-select"><option value="">Auto-assign (lowest workload)</option></select></div>
+          <div class="form-group"><label class="form-label">Total Exp (yrs)</label><input type="number" step="0.1" name="total_experience" class="form-input" value="0" /></div>
+          <div class="form-group"><label class="form-label">Relevant Exp (yrs)</label><input type="number" step="0.1" name="relevant_experience" class="form-input" value="0" /></div>
+          <div class="form-group"><label class="form-label">Current Company</label><input name="current_company" class="form-input" /></div>
+          <div class="form-group"><label class="form-label">Notice Period</label><input name="notice_period" class="form-input" placeholder="30 Days" /></div>
+          <div class="form-group"><label class="form-label">Education</label><input name="education" class="form-input" placeholder="B.Tech CS" /></div>
+          <div class="form-group"><label class="form-label">University</label><input name="university" class="form-input" /></div>
+          <div class="form-group full"><label class="form-label">Technical Skills (comma-separated)</label><input name="technical_skills" class="form-input" placeholder="Python, FastAPI, PostgreSQL" /></div>
+          <div class="form-group full"><label class="form-label">Resume (PDF/DOCX/TXT)</label><input type="file" name="resume" class="form-input" accept=".pdf,.docx,.doc,.txt" /></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('add-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="add-submit">Create Candidate</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Share Public Link Modal -->
+<div class="modal-backdrop" id="share-modal">
+  <div class="modal">
+    <div class="modal-header"><h3 class="modal-title">Share Public Application Link</h3><button class="close-btn" onclick="closeModal('share-modal')">×</button></div>
+    <div class="modal-body">
+      <p class="muted">Candidates can apply directly without HR login. Duplicate emails/phones automatically link to one persistent profile.</p>
+      <div class="form-group">
+        <label class="form-label">Pre-select Job Position (Optional)</label>
+        <select id="share-job-sel" class="form-select" onchange="updateShareUrl()"><option value="">All Open Positions</option></select>
+      </div>
+      <div class="flex gap-2">
+        <input id="share-url" class="form-input" readonly />
+        <button class="btn btn-primary" onclick="copyShareUrl()">Copy</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const user = initShell('candidates', 'Candidate Directory', 'Search, filter, assign & track persistent candidate profiles');
+  let timer = null;
+  function debouncedLoad() { clearTimeout(timer); timer = setTimeout(loadCandidates, 260); }
+
+  async function loadMeta() {
+    try {
+      const [jobs, hrs] = await Promise.all([API.get('/api/jobs'), API.get('/api/hierarchy/interviewers')]);
+      const jOpts = jobs.map(j => `<option value="${j.id}">${API.esc(j.title)}</option>`).join('');
+      document.getElementById('job-filter').innerHTML = '<option value="">All Job Positions</option>' + jOpts;
+      document.getElementById('add-job-sel').innerHTML = jOpts;
+      document.getElementById('share-job-sel').innerHTML = '<option value="">All Open Positions</option>' + jOpts;
+      document.getElementById('add-hr-sel').innerHTML = '<option value="">Auto-assign (lowest workload)</option>' +
+        hrs.map(u => `<option value="${u.id}">${API.esc(u.full_name)} (L${u.hr_level})</option>`).join('');
+    } catch {}
+  }
+
+  async function loadCandidates() {
+    const q = document.getElementById('search-input').value.trim();
+    const st = document.getElementById('stage-filter').value;
+    const jid = document.getElementById('job-filter').value;
+    const params = new URLSearchParams();
+    if (q) params.set('search', q);
+    if (st !== 'all') params.set('stage', st);
+    if (jid) params.set('job_position_id', jid);
+
+    try {
+      const rows = await API.get('/api/candidates?' + params.toString());
+      document.getElementById('candidates-body').innerHTML = rows.length ? rows.map(c => `<tr>
+        <td>
+          <strong>${API.esc(c.full_name)}</strong> ${c.is_demo ? '<span class="badge badge-demo">DEMO</span>' : ''}
+          <div class="muted" style="font-size:11.5px">${API.esc(c.candidate_code)} · ${API.esc(c.email)}</div>
+        </td>
+        <td>${API.esc(c.job_title)}<div class="muted" style="font-size:11px">${API.esc(c.department)}</div></td>
+        <td>${c.total_experience} yrs<div class="muted" style="font-size:11px">${API.esc(c.notice_period || '—')}</div></td>
+        <td>${API.esc(c.assigned_hr_name)}</td>
+        <td>
+          ${API.stageBadge(c.current_stage)}
+          ${c.next_step && c.next_step.label ? `<div class="muted" style="font-size:11px;margin-top:3px"><strong>${API.esc(c.next_step.label)}</strong>${c.next_step.interviewer_name && c.next_step.code === 'scheduled' ? ` · ${API.esc(c.next_step.interviewer_name)}` : ''}</div>` : ''}
+        </td>
+        <td>${c.match_score != null ? `<span class="badge badge-purple">${c.match_score}%</span>` : '<span class="muted">—</span>'}</td>
+        <td>${API.fmtDate(c.applied_at)}</td>
+        <td><a href="/candidates/detail.html?id=${c.application_id}" class="btn btn-soft btn-sm">Profile →</a></td>
+      </tr>`).join('') : '<tr><td colspan="8" class="empty-state">No candidates match your filters.</td></tr>';
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  document.getElementById('add-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('add-submit');
+    btn.disabled = true;
+    try {
+      const fd = new FormData(e.target);
+      if (!fd.get('assigned_hr_id')) fd.delete('assigned_hr_id');
+      await API.post('/api/candidates/manual', fd);
+      showToast('Candidate added successfully!', 'success');
+      closeModal('add-modal');
+      e.target.reset();
+      loadCandidates();
+    } catch (err) { showToast(err.message, 'error'); }
+    finally { btn.disabled = false; }
+  });
+
+  function openShareModal() { updateShareUrl(); openModal('share-modal'); }
+  function updateShareUrl() {
+    const jid = document.getElementById('share-job-sel').value;
+    document.getElementById('share-url').value = `${location.origin}/apply.html${jid ? '?job=' + jid : ''}`;
+  }
+  function copyShareUrl() {
+    navigator.clipboard.writeText(document.getElementById('share-url').value);
+    showToast('Public application link copied!', 'success');
+  }
+
+  const initSearch = new URLSearchParams(location.search).get('search');
+  if (initSearch) document.getElementById('search-input').value = initSearch;
+  loadMeta();
+  loadCandidates();
+</script>
+</body>
+</html>
+

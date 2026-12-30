@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CEO Dashboard — Touchwood World RMS</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script src="/assets/js/charts.js"></script>
+</head>
+<body>
+<div id="app-shell">
+  <div id="hero-slot"></div>
+  <div class="kpi-grid" id="kpi-grid"></div>
+
+  <div class="grid-analytics">
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Hiring Trend</h3><div class="card-sub">Applications, Interviews &amp; Hires</div></div></div>
+      <div class="chart-box"><canvas id="trends-chart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Department-wise Hiring</h3><div class="card-sub">Applications by department</div></div></div>
+      <div class="doughnut-wrap">
+        <canvas id="dept-chart"></canvas>
+        <div class="doughnut-center" id="dept-center"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Recruitment Funnel</h3><div class="card-sub">Live stage conversion</div></div></div>
+      <div id="funnel-box"></div>
+    </div>
+  </div>
+
+  <div class="grid-bottom">
+    <div class="card">
+      <div class="card-header">
+        <div><h3 class="card-title">Open Positions by Location</h3><div class="card-sub">Live openings &amp; progress</div></div>
+        <a href="/candidates/jobs.html" class="btn btn-soft btn-sm">View All →</a>
+      </div>
+      <div class="table-wrap"><table class="data-table"><thead><tr><th>Resort / Location</th><th>Openings</th><th>Applicants</th><th>In Process</th><th>Hired</th></tr></thead><tbody id="loc-body"></tbody></table></div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <div><h3 class="card-title">Recent Hiring Activity</h3><div class="card-sub">Verified audit events</div></div>
+        <a href="/notifications/index.html" class="btn btn-soft btn-sm">View All →</a>
+      </div>
+      <div id="activity-feed" class="feed-list"></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><h3 class="card-title">Brand Overview</h3><div class="card-sub">Touchwood World Hospitality</div></div></div>
+      <div class="resort-showcase-img"></div>
+      <div class="flex justify-between items-center">
+        <strong style="color:var(--navy-900)">Touchwood World Resorts</strong>
+        <span class="badge badge-emerald">Active</span>
+      </div>
+      <div class="resort-meta-pills" id="brand-pills"></div>
+    </div>
+  </div>
+
+  <div class="card mb-4">
+    <div class="card-header">
+      <div><h3 class="card-title">HR Progress Overview (Chart)</h3><div class="card-sub">Assigned candidates, interviews taken/pending, selected &amp; rejected per team member</div></div>
+      <a href="/reports/index.html" class="btn btn-primary btn-sm">Export Reports</a>
+    </div>
+    <div class="chart-box tall"><canvas id="hr-progress-chart"></canvas></div>
+  </div>
+
+  <div class="mb-3">
+    <h2 style="margin:6px 0 2px;font-size:18px;font-weight:800;color:var(--navy-900)">Section-Wise Team Work &amp; Performance</h2>
+    <p class="muted" style="margin:0;font-size:12.5px">Complete accountability across HR Head, every Senior HR Manager team &amp; HR Executives</p>
+  </div>
+  <div id="perf-sections"></div>
+</div>
+
+<script>
+  const user = initShell('dashboard', 'CEO Dashboard', 'Talent Acquisition for Our Resorts & Hospitality Business');
+  document.getElementById('hero-slot').innerHTML = renderHeroBanner(user, '👑', 'CEO Dashboard', 'Talent Acquisition for Our Resorts & Hospitality Business');
+
+  async function load() {
+    try {
+      const d = await API.get('/api/dashboards/ceo');
+      const k = d.kpis;
+      document.getElementById('kpi-grid').innerHTML = `
+        <div class="kpi-card"><div class="kpi-row"><div class="kpi-icon">👥</div><div><div class="kpi-label">Total Applicants</div><div class="kpi-value">${k.total_applications}</div></div></div><div class="kpi-foot">${k.total_candidates} unique profiles</div></div>
+        <div class="kpi-card blue"><div class="kpi-row"><div class="kpi-icon">📅</div><div><div class="kpi-label">Total Interviews</div><div class="kpi-value">${k.total_interviews}</div></div></div><div class="kpi-foot">${k.completed_interviews} completed · ${k.upcoming_interviews} upcoming</div></div>
+        <div class="kpi-card emerald"><div class="kpi-row"><div class="kpi-icon">✓</div><div><div class="kpi-label">Total Hires</div><div class="kpi-value">${k.selected}</div></div></div><div class="kpi-foot">${k.on_hold} currently on hold</div></div>
+        <div class="kpi-card rose"><div class="kpi-row"><div class="kpi-icon">✕</div><div><div class="kpi-label">Total Rejections</div><div class="kpi-value">${k.rejected}</div></div></div><div class="kpi-foot">Across all rounds</div></div>
+        <div class="kpi-card amber"><div class="kpi-row"><div class="kpi-icon">🎯</div><div><div class="kpi-label">Hiring Conversion</div><div class="kpi-value">${k.selection_conversion_pct}%</div></div></div><div class="kpi-foot">${k.interview_conversion_pct}% interview rate</div></div>
+      `;
+
+      makeHiringTrendCombo('trends-chart', d.monthly_trends || []);
+      const ds = d.department_stats || [];
+      makeDoughnutChart('dept-chart', ds.map(x => x.department), ds.map(x => x.applications), 'dept-center', 'Apps');
+      renderVisualFunnel(d.funnel || [], 'funnel-box');
+      renderLocationTable(d.location_stats || [], 'loc-body');
+      renderActivityFeed(d.recent_activities || [], 'activity-feed');
+
+      document.getElementById('brand-pills').innerHTML = `
+        <span class="resort-pill">📍 ${(d.location_stats || []).length} Location(s)</span>
+        <span class="resort-pill">💼 ${(d.job_stats || []).length} Role(s)</span>
+        <span class="resort-pill">⏳ ${k.pending_feedback} Pending FB</span>
+      `;
+
+      const sections = d.performance_sections || [];
+      const members = sections.flatMap(s => s.members || []);
+      makeBarChart('hr-progress-chart', members.map(m => `${m.full_name} (L${m.hr_level})`), [
+        { label: 'Assigned', data: members.map(m => m.assigned_candidates), backgroundColor: TW_COLORS.purple, borderRadius: 5 },
+        { label: 'Interviews Taken', data: members.map(m => m.interviews_taken), backgroundColor: TW_COLORS.blue, borderRadius: 5 },
+        { label: 'Pending Interviews', data: members.map(m => m.interviews_pending), backgroundColor: TW_COLORS.amber, borderRadius: 5 },
+        { label: 'Selected', data: members.map(m => m.selected), backgroundColor: TW_COLORS.emerald, borderRadius: 5 },
+        { label: 'Rejected', data: members.map(m => m.rejected), backgroundColor: TW_COLORS.rose, borderRadius: 5 },
+      ]);
+      renderTeamPerformanceSections(sections, 'perf-sections');
+    } catch (err) { showToast(err.message, 'error'); }
+  }
+  load();
+</script>
+</body>
+</html>

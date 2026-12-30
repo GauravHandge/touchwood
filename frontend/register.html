@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HR Registration — Touchwood World RMS</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+  <script src="/assets/js/api.js"></script>
+</head>
+<body>
+  <div class="auth-page">
+    <div class="auth-brand-panel">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="brand-mark">TW</div>
+        <div>
+          <div style="font-weight:800;font-size:18px">Touchwood World</div>
+          <div style="font-size:12px;color:#94A3B8">HR Onboarding &amp; Hierarchy</div>
+        </div>
+      </div>
+      <div style="max-width:440px">
+        <h1 style="font-size:32px;font-weight:800;line-height:1.2;margin:0 0 14px">Structured Approval Workflow</h1>
+        <p style="color:#CBD5E1;font-size:14px;line-height:1.65">
+          <strong>HR Executive (L3)</strong> accounts are approved by their selected Senior HR Manager.<br/>
+          <strong>Senior HR Manager (L2)</strong> accounts are approved by the HR Head.<br/>
+          Approved users automatically appear in the live Organisation Hierarchy.
+        </p>
+      </div>
+      <div style="font-size:12px;color:#94A3B8">CEO account (Level 0) is securely provisioned via backend config.</div>
+    </div>
+
+    <div class="auth-form-panel">
+      <div class="auth-card" style="max-width:560px">
+        <h2 style="margin:0 0 4px;font-size:23px;font-weight:800;color:var(--navy-900)">Create HR Account</h2>
+        <p class="muted" style="margin:0 0 18px">Submit your profile for manager approval.</p>
+        <div id="reg-alert"></div>
+
+        <form id="reg-form">
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="form-label">Full Name *</label>
+              <input type="text" id="full_name" class="form-input" required placeholder="e.g., Riya Verma" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Employee ID *</label>
+              <input type="text" id="employee_id" class="form-input" required placeholder="e.g., TW-0199" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Work Email *</label>
+              <input type="email" id="email" class="form-input" required placeholder="riya@touchwoodworld.com" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Phone Number *</label>
+              <input type="tel" id="phone" class="form-input" required placeholder="+91 98XXX XXXXX" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Designation *</label>
+              <input type="text" id="designation" class="form-input" required placeholder="e.g., HR Executive" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">HR Level *</label>
+              <select id="hr_level" class="form-select" required onchange="loadManagers()">
+                <option value="3">Level 3 — HR Executive</option>
+                <option value="2">Level 2 — Senior HR Manager</option>
+                <option value="1">Level 1 — HR Head</option>
+              </select>
+            </div>
+            <div class="form-group full">
+              <label class="form-label">Reporting Manager *</label>
+              <select id="reporting_manager_id" class="form-select" required>
+                <option value="">Loading managers...</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Password *</label>
+              <input type="password" id="password" class="form-input" required minlength="6" placeholder="Min 6 characters" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Confirm Password *</label>
+              <input type="password" id="confirm_password" class="form-input" required minlength="6" placeholder="Re-enter password" />
+            </div>
+          </div>
+          <button type="submit" id="reg-btn" class="btn btn-primary btn-lg" style="width:100%;margin-top:8px">Submit Registration for Approval</button>
+        </form>
+
+        <div style="text-align:center;margin-top:16px;font-size:13px">
+          Already registered? <a href="/login.html" style="font-weight:700">Sign in</a> ·
+          <a href="/pending-approval.html">Check Approval Status</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function loadManagers() {
+      const level = document.getElementById('hr_level').value;
+      const sel = document.getElementById('reporting_manager_id');
+      sel.innerHTML = '<option value="">Loading...</option>';
+      try {
+        const list = await API.get(`/api/auth/managers?hr_level=${level}`);
+        if (!list.length) {
+          sel.innerHTML = '<option value="">No active managers available at this level</option>';
+          return;
+        }
+        sel.innerHTML = '<option value="">Select Reporting Manager</option>' +
+          list.map(m => `<option value="${m.id}">${API.esc(m.full_name)} — ${API.esc(m.designation)} (${API.esc(m.employee_id)})</option>`).join('');
+      } catch (err) {
+        sel.innerHTML = '<option value="">Unable to load managers</option>';
+      }
+    }
+    loadManagers();
+
+    document.getElementById('reg-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const alertBox = document.getElementById('reg-alert');
+      const pw = document.getElementById('password').value;
+      if (pw !== document.getElementById('confirm_password').value) {
+        alertBox.innerHTML = '<div class="alert alert-danger">Passwords do not match.</div>';
+        return;
+      }
+      const btn = document.getElementById('reg-btn');
+      btn.disabled = true;
+      btn.textContent = 'Submitting...';
+      try {
+        const payload = {
+          full_name: document.getElementById('full_name').value.trim(),
+          employee_id: document.getElementById('employee_id').value.trim(),
+          email: document.getElementById('email').value.trim(),
+          phone: document.getElementById('phone').value.trim(),
+          designation: document.getElementById('designation').value.trim(),
+          hr_level: parseInt(document.getElementById('hr_level').value, 10),
+          reporting_manager_id: parseInt(document.getElementById('reporting_manager_id').value, 10) || null,
+          password: pw,
+        };
+        const res = await API.post('/api/auth/register', payload, { skipAuthRedirect: true });
+        window.location.href = `/pending-approval.html?email=${encodeURIComponent(payload.email)}`;
+      } catch (err) {
+        alertBox.innerHTML = `<div class="alert alert-danger">${API.esc(err.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Submit Registration for Approval';
+      }
+    });
+  </script>
+</body>
+</html>
+

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notification Centre — Touchwood World RMS</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+</head>
+<body>
+<div id="app-shell">
+  <div class="card">
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <select id="cat-filter" class="form-select" style="max-width:220px" onchange="loadNotifs()">
+          <option value="all">All Categories</option>
+          <option value="new_candidate">New Candidate</option>
+          <option value="candidate_assigned">Candidate Assigned</option>
+          <option value="interview_scheduled">Interview Scheduled</option>
+          <option value="interview_rescheduled">Interview Rescheduled</option>
+          <option value="interview_reminder">Interview Reminder</option>
+          <option value="pending_feedback">Pending Feedback</option>
+          <option value="round_passed">Candidate Passed Round</option>
+          <option value="candidate_selected">Candidate Selected</option>
+          <option value="registration_approval">Registration Approval</option>
+          <option value="account_status">Account Approved / Rejected</option>
+        </select>
+      </div>
+      <div class="toolbar-group">
+        <button class="btn btn-soft btn-sm" onclick="runAutomations()">Run Reminder &amp; Feedback Scan</button>
+        <button class="btn btn-primary btn-sm" onclick="markAllRead()">Mark All Read</button>
+      </div>
+    </div>
+    <div id="notif-list"></div>
+  </div>
+</div>
+
+<script>
+  initShell('notifications', 'Notification Centre', 'Deduplicated alerts for pipeline, interviews, approvals & automation');
+
+  async function loadNotifs() {
+    const cat = document.getElementById('cat-filter').value;
+    try {
+      const res = await API.get(`/api/notifications?category=${cat}`);
+      document.getElementById('notif-list').innerHTML = res.items.length ? res.items.map(n => `
+        <div class="feed-item" style="align-items:center;padding:12px;border-radius:10px;background:${n.is_read ? '#fff' : 'var(--lavender-50)'}">
+          <div class="feed-dot" style="background:${n.is_read ? '#CBD5E1' : 'var(--purple-600)'}"></div>
+          <div style="flex:1">
+            <div class="flex items-center gap-2">
+              <strong>${API.esc(n.title)}</strong>
+              <span class="badge badge-slate">${API.esc(n.category.replace(/_/g, ' '))}</span>
+            </div>
+            <div class="muted" style="font-size:13px;margin-top:2px">${API.esc(n.message)}</div>
+            <div class="feed-time">${API.fmtDateTime(n.created_at)}</div>
+          </div>
+          ${!n.is_read ? `<button class="btn btn-secondary btn-sm" onclick="markRead(${n.id})">Mark Read</button>` : '<span class="muted" style="font-size:11.5px">Read</span>'}
+        </div>`).join('') : '<div class="empty-state">No notifications in this category.</div>';
+      refreshUnreadBadge();
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  async function markRead(id) { await API.put(`/api/notifications/${id}/read`); loadNotifs(); }
+  async function markAllRead() { await API.put('/api/notifications/read-all'); showToast('All marked as read.', 'success'); loadNotifs(); }
+  async function runAutomations() {
+    try {
+      const r = await API.post('/api/notifications/run-automations');
+      showToast(`Scan done: ${r.reminders_created} reminder(s), ${r.pending_feedback_alerts_created} feedback alert(s).`, 'success');
+      loadNotifs();
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+  loadNotifs();
+</script>
+</body>
+</html>
+

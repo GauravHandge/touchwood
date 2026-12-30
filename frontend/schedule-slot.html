@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Select Your Interview Slot — Touchwood World</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+  <script src="/assets/js/api.js"></script>
+</head>
+<body style="background:linear-gradient(180deg, #F5F2FF 0%, #FFFFFF 65%);min-height:100vh">
+  <header style="background:var(--navy-950);color:#fff;padding:18px 32px;display:flex;align-items:center;gap:12px">
+    <div class="brand-mark">TW</div>
+    <div>
+      <div style="font-weight:800;font-size:16px">Touchwood World</div>
+      <div style="font-size:11px;color:#C4B5FD">Candidate Interview Self-Scheduling</div>
+    </div>
+  </header>
+
+  <main style="max-width:600px;margin:48px auto;padding:0 20px">
+    <div class="card" style="padding:30px">
+      <div id="slot-root"><p class="muted">Loading available interview slots...</p></div>
+    </div>
+  </main>
+
+  <script>
+    const token = new URLSearchParams(location.search).get('token');
+    async function load() {
+      const root = document.getElementById('slot-root');
+      if (!token) { root.innerHTML = '<div class="alert alert-danger">Missing scheduling link token.</div>'; return; }
+      try {
+        const d = await API.get(`/api/interviews/public-slot/${encodeURIComponent(token)}`);
+        root.innerHTML = `
+          <span class="badge badge-purple mb-2">No Login Required</span>
+          <h2 style="margin:6px 0 4px;color:var(--navy-900)">Hi ${API.esc(d.candidate_name)}!</h2>
+          <p class="muted" style="margin:0 0 18px">Please choose your preferred time for <strong>${API.esc(d.round_name)}</strong> (${API.esc(d.job_title)}) · ${d.duration_minutes} mins · ${API.esc(d.mode)}.</p>
+          <div id="slot-msg"></div>
+          <div style="display:grid;gap:10px" id="slot-buttons">
+            ${d.slots.map(s => `
+              <button class="btn btn-secondary btn-lg" style="justify-content:space-between" onclick="pickSlot('${API.esc(s)}')">
+                <span>📅 ${API.fmtDateTime(s)}</span>
+                <span class="badge badge-purple">Select →</span>
+              </button>`).join('')}
+          </div>
+        `;
+      } catch (e) {
+        root.innerHTML = `<div class="alert alert-danger">${API.esc(e.message)}</div>`;
+      }
+    }
+
+    async function pickSlot(iso) {
+      const msg = document.getElementById('slot-msg');
+      try {
+        const res = await API.post(`/api/interviews/public-slot/${encodeURIComponent(token)}`, { selected_slot: iso }, { skipAuthRedirect: true });
+        document.getElementById('slot-buttons').innerHTML = '';
+        msg.innerHTML = `<div class="alert alert-success"><strong>✓ Confirmed!</strong><br/>${API.esc(res.message)}<br/><strong>Selected Time:</strong> ${API.fmtDateTime(iso)}</div>`;
+      } catch (e) {
+        msg.innerHTML = `<div class="alert alert-danger">${API.esc(e.message)}</div>`;
+      }
+    }
+    load();
+  </script>
+</body>
+</html>
+

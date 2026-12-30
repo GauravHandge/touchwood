@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Groq AI Studio — Touchwood World RMS</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <style>
+    /* Scoped styles solely for Groq AI Studio */
+    .subpage-head { display: none; }
+    .ai-hero {
+      border-radius: 20px; padding: 22px 26px; margin-bottom: 14px;
+      border: 1px solid var(--lavender-200); box-shadow: var(--shadow-md);
+      background:
+        linear-gradient(95deg, rgba(242,237,255,0.98) 0%, rgba(242,238,255,0.92) 48%, rgba(235,228,255,0.35) 75%, rgba(20,12,48,0.12) 100%),
+        url('/assets/images/resort-hero.jpg') right center / cover no-repeat;
+      display: flex; align-items: center; gap: 16px;
+    }
+    .ai-bot-tile {
+      width: 54px; height: 54px; border-radius: 16px;
+      background: linear-gradient(135deg, #8B5CF6, #5B21B6);
+      display: grid; place-items: center; font-size: 27px; color: #fff;
+      box-shadow: 0 10px 22px rgba(109,40,217,0.35); flex-shrink: 0;
+    }
+    .ai-powered-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: var(--lavender-100); color: var(--purple-700);
+      border: 1px solid var(--lavender-300); border-radius: 999px;
+      padding: 3px 10px; font-size: 11px; font-weight: 700;
+    }
+    .ai-status-bar {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      padding: 9px 16px; margin-bottom: 14px; border-radius: 12px;
+      background: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46; font-size: 12.5px; font-weight: 600;
+    }
+    .ai-status-bar.fallback { background: var(--lavender-100); border-color: var(--lavender-300); color: var(--purple-800); }
+    .ai-status-dot { width: 9px; height: 9px; border-radius: 50%; background: #10B981; display: inline-block; margin-right: 6px; box-shadow: 0 0 0 3px rgba(16,185,129,0.22); }
+    .ai-tabs {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 6px;
+      background: #fff; border: 1px solid var(--lavender-200); border-radius: 14px;
+      padding: 6px; margin-bottom: 16px; box-shadow: var(--shadow-sm);
+    }
+    .ai-tab {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 9px 12px; border: none; background: transparent; border-radius: 10px;
+      color: var(--slate-700); font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;
+      transition: all 0.15s ease; white-space: nowrap;
+    }
+    .ai-tab:hover { background: var(--lavender-50); color: var(--purple-700); }
+    .ai-tab.active { background: linear-gradient(135deg,#7C3AED,#5B21B6); color: #fff; box-shadow: 0 4px 12px rgba(109,40,217,0.28); }
+    .ai-split { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 16px; align-items: start; }
+    .ai-chat-card {
+      background: #fff; border: 1px solid var(--lavender-200); border-radius: 18px;
+      box-shadow: var(--shadow-md); display: flex; flex-direction: column; min-height: 560px; overflow: hidden;
+    }
+    .ai-chat-head {
+      padding: 15px 18px; border-bottom: 1px solid var(--lavender-100);
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    }
+    .ai-chat-body {
+      flex: 1; padding: 18px; overflow-y: auto; max-height: 460px;
+      background: linear-gradient(180deg, #FAF9FF 0%, #FFFFFF 100%);
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .ai-msg-row { display: flex; gap: 10px; align-items: flex-start; }
+    .ai-msg-row.user { flex-direction: row-reverse; }
+    .ai-bubble-user {
+      background: linear-gradient(135deg, #EDE9FE, #E2D9FE); color: var(--navy-900);
+      padding: 11px 16px; border-radius: 16px 16px 4px 16px;
+      max-width: 78%; font-size: 13.2px; font-weight: 600; border: 1px solid #D5C8FD;
+    }
+    .ai-bubble-bot {
+      background: #fff; border: 1px solid var(--lavender-200); box-shadow: var(--shadow-sm);
+      border-radius: 4px 16px 16px 16px; padding: 14px 16px; max-width: 88%; font-size: 13px; color: var(--slate-800); line-height: 1.58;
+    }
+    .ai-bubble-bot h4 { margin: 8px 0 4px; font-size: 13.5px; color: var(--navy-900); }
+    .ai-bubble-bot ul, .ai-bubble-bot ol { margin: 4px 0 8px 18px; padding: 0; }
+    .ai-bubble-bot li { margin-bottom: 3px; }
+    .ai-bubble-actions { display: flex; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--slate-100); }
+    .ai-mini-btn {
+      background: var(--lavender-50); border: 1px solid var(--lavender-200); color: var(--slate-600);
+      border-radius: 7px; padding: 3px 9px; font-size: 11px; font-weight: 600; cursor: pointer; font-family: inherit;
+    }
+    .ai-mini-btn:hover { background: var(--lavender-100); color: var(--purple-700); }
+    .ai-input-dock {
+      padding: 12px 14px; border-top: 1px solid var(--lavender-200); background: #fff;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .ai-input-wrap {
+      flex: 1; display: flex; align-items: center; gap: 8px;
+      border: 1px solid var(--lavender-300); border-radius: 14px; padding: 6px 12px; background: var(--lavender-50);
+    }
+    .ai-input-wrap:focus-within { background: #fff; border-color: var(--purple-600); box-shadow: 0 0 0 3px rgba(124,58,237,0.12); }
+    .ai-input-wrap input { flex: 1; border: none; background: transparent; outline: none; font-family: inherit; font-size: 13.2px; padding: 5px 0; }
+    .ai-send-btn {
+      width: 42px; height: 42px; border-radius: 12px; border: none;
+      background: linear-gradient(135deg,#7C3AED,#5B21B6); color: #fff; cursor: pointer;
+      display: grid; place-items: center; font-size: 17px; box-shadow: 0 4px 12px rgba(109,40,217,0.3);
+    }
+    .ai-send-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .ai-side-card {
+      background: #fff; border: 1px solid var(--lavender-200); border-radius: 18px;
+      box-shadow: var(--shadow-md); padding: 16px; margin-bottom: 14px;
+    }
+    .ai-quick-btn {
+      width: 100%; display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 12px; margin-bottom: 7px; border-radius: 11px;
+      background: var(--lavender-50); border: 1px solid var(--lavender-200);
+      color: var(--navy-900); font-family: inherit; font-size: 12.5px; font-weight: 700;
+      cursor: pointer; transition: all 0.14s ease;
+    }
+    .ai-quick-btn:hover { background: var(--lavender-100); border-color: var(--purple-500); color: var(--purple-800); transform: translateX(2px); }
+    .prompt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+    .prompt-card {
+      background: var(--lavender-50); border: 1px solid var(--lavender-200); border-radius: 14px;
+      padding: 14px 16px; cursor: pointer; transition: all 0.15s ease;
+    }
+    .prompt-card:hover { background: #fff; border-color: var(--purple-500); box-shadow: var(--shadow-md); transform: translateY(-1px); }
+    @media (max-width: 1080px) { .ai-split { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<div id="app-shell">
+  <!-- Hero Banner -->
+  <div class="ai-hero">
+    <div class="ai-bot-tile">🤖</div>
+    <div style="min-width:0">
+      <div class="flex items-center gap-2" style="flex-wrap:wrap">
+        <h1 style="margin:0;font-size:26px;font-weight:800;color:var(--navy-900);letter-spacing:-0.02em">Groq AI Studio</h1>
+        <span class="ai-powered-pill">✨ Powered by Groq</span>
+      </div>
+      <div class="muted" style="font-size:13.2px;font-weight:500;margin-top:3px">
+        Your AI recruitment assistant for resume analysis, job matching, interview preparation and hiring insights.
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Status Bar -->
+  <div id="ai-status-bar" class="ai-status-bar">
+    <div><span class="ai-status-dot"></span>Checking Groq AI connection...</div>
+    <span class="badge badge-slate" id="ai-scope-pill">RBAC Scope</span>
+  </div>
+
+  <!-- 6 Clean Pill Tabs -->
+  <div class="ai-tabs">
+    <button class="ai-tab active" onclick="showPane('chat', this)">💬 Chat Assistant</button>
+    <button class="ai-tab" onclick="showPane('resume', this)">📄 Resume Analyzer</button>
+    <button class="ai-tab" onclick="showPane('match', this)">🎯 Job Matcher</button>
+    <button class="ai-tab" onclick="showPane('questions', this)">❓ Interview Questions</button>
+    <button class="ai-tab" onclick="showPane('insights', this)">📊 Hiring Insights (DB)</button>
+    <button class="ai-tab" onclick="showPane('prompts', this)">📚 Prompt Library</button>
+  </div>
+
+  <!-- CHAT ASSISTANT PANE -->
+  <div id="pane-chat" class="ai-split">
+    <div class="ai-chat-card">
+      <div class="ai-chat-head">
+        <div class="flex items-center gap-3">
+          <div class="avatar sm" style="background:linear-gradient(135deg,#8B5CF6,#5B21B6);font-size:16px">🤖</div>
+          <div>
+            <div style="font-weight:800;font-size:14.5px;color:var(--navy-900)">Touchwood AI Recruitment Assistant</div>
+            <div class="muted" style="font-size:11.5px">Ask about best-fit candidates, jobs, interviews, feedback or hiring trends.</div>
+          </div>
+        </div>
+        <select id="ctx-select" class="form-select" style="width:auto;min-width:210px;padding:7px 11px;font-size:12.5px" onchange="updateContextCard()">
+          <option value="all">🌐 Context: All Authorized Data</option>
+        </select>
+      </div>
+
+      <div class="ai-chat-body" id="chat-msgs">
+        <div class="ai-msg-row">
+          <div class="avatar sm" style="background:linear-gradient(135deg,#8B5CF6,#5B21B6);font-size:14px">🤖</div>
+          <div class="ai-bubble-bot">
+            <strong>Welcome to Touchwood AI!</strong> I read your live <strong>Jobs, Candidates, Resumes, Interview Rounds, and Feedback Notes</strong> (strictly inside your role permissions).<br/>
+            Try asking:
+            <ul>
+              <li><em>"For each open job on our board, who is the best-fit candidate and why?"</em></li>
+              <li><em>"Summarize the interview feedback and pending actions."</em></li>
+              <li><em>"Compare the top applicants for this role."</em></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <form class="ai-input-dock" id="chat-form">
+        <div class="ai-input-wrap">
+          <span style="color:var(--slate-400)">✨</span>
+          <input type="text" id="chat-input" placeholder="Ask anything about recruitment, candidates, best-fit jobs, or hiring..." required />
+        </div>
+        <button type="submit" id="chat-send" class="ai-send-btn" title="Send">➤</button>
+      </form>
+    </div>
+
+    <!-- Right Context & Quick Actions Rail -->
+    <div>
+      <div class="ai-side-card" id="context-card">
+        <div class="flex items-center justify-between mb-3">
+          <strong style="font-size:13.5px;color:var(--navy-900)">👤 Live Context</strong>
+          <span class="badge badge-purple" id="ctx-badge">All Data</span>
+        </div>
+        <div id="ctx-body" class="muted" style="font-size:12.5px">Loading live recruitment snapshot...</div>
+      </div>
+
+      <div class="ai-side-card">
+        <div style="font-weight:800;font-size:13.5px;color:var(--navy-900);margin-bottom:10px">⚡ Quick Actions</div>
+        <button class="ai-quick-btn" onclick="quickAsk('Who is the best-fit candidate for each open job on our board right now? Rank them with exact reasons and missing skills.')"><span>🏆 Best-Fit Ranking</span><span>›</span></button>
+        <button class="ai-quick-btn" onclick="quickAsk('Summarize all current candidates, their interview rounds, ratings, and pending feedback.')"><span>📋 Summarize Feedback</span><span>›</span></button>
+        <button class="ai-quick-btn" onclick="showPaneById('resume')"><span>📄 Analyze Resume</span><span>›</span></button>
+        <button class="ai-quick-btn" onclick="showPaneById('match')"><span>🎯 Match with Job</span><span>›</span></button>
+        <button class="ai-quick-btn" onclick="showPaneById('questions')"><span>❓ Generate Questions</span><span>›</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESUME ANALYZER -->
+  <div id="pane-resume" class="card" style="display:none">
+    <h3 class="card-title mb-3">AI Resume Analyzer (PDF / DOCX / Text)</h3>
+    <div class="form-grid">
+      <div class="form-group"><label class="form-label">Upload Resume File</label><input type="file" id="ai-resume-file" class="form-input" accept=".pdf,.docx,.txt" /></div>
+      <div class="form-group" style="justify-content:flex-end"><button class="btn btn-primary" onclick="analyzeUploadedResume()">Extract &amp; Analyze File</button></div>
+      <div class="form-group full"><label class="form-label">Or Paste Resume Text</label><textarea id="ai-resume-text" class="form-textarea" placeholder="Paste raw resume text here..."></textarea><button class="btn btn-soft btn-sm mt-2" onclick="analyzePastedResume()">Analyze Pasted Text</button></div>
+    </div>
+    <div id="resume-result" class="mt-4"></div>
+  </div>
+
+  <!-- JOB MATCHER -->
+  <div id="pane-match" class="card" style="display:none">
+    <h3 class="card-title mb-3">AI Job Matching (Never Auto-Rejects)</h3>
+    <div class="flex gap-2 mb-4" style="flex-wrap:wrap">
+      <select id="match-cand-sel" class="form-select" style="max-width:420px"></select>
+      <button class="btn btn-primary" onclick="runStandaloneMatch()">Run Job Match</button>
+    </div>
+    <div id="match-result"></div>
+  </div>
+
+  <!-- INTERVIEW QUESTIONS -->
+  <div id="pane-questions" class="card" style="display:none">
+    <h3 class="card-title mb-3">AI Interview Question Generator</h3>
+    <div class="form-grid">
+      <div class="form-group"><label class="form-label">Job Title</label><input id="q-title" class="form-input" placeholder="e.g., AI Engineer" /></div>
+      <div class="form-group"><label class="form-label">Round Name</label><input id="q-round" class="form-input" value="Interview Round 1 (Technical)" /></div>
+      <div class="form-group"><label class="form-label">Skills (comma-separated)</label><input id="q-skills" class="form-input" placeholder="Python, FastAPI, LLM, SQL" /></div>
+      <div class="form-group"><label class="form-label">Experience (yrs)</label><input type="number" id="q-exp" class="form-input" value="3" /></div>
+    </div>
+    <button class="btn btn-primary" onclick="generateQs()">Generate Tailored Questions</button>
+    <div id="q-result" class="mt-4"></div>
+  </div>
+
+  <!-- HIRING INSIGHTS -->
+  <div id="pane-insights" class="card" style="display:none">
+    <div class="card-header">
+      <div><h3 class="card-title">AI Recruitment Insights (Verified DB Data)</h3><div class="card-sub">Synthesized strictly from live database counts — zero invented stats</div></div>
+      <button class="btn btn-primary btn-sm" onclick="loadInsights()">Refresh Insights</button>
+    </div>
+    <div id="insights-result"><p class="muted">Click Refresh Insights to analyze your live database pipeline.</p></div>
+  </div>
+
+  <!-- PROMPT LIBRARY -->
+  <div id="pane-prompts" class="card" style="display:none">
+    <div class="card-header"><div><h3 class="card-title">📚 Recruitment Prompt Library</h3><div class="card-sub">Click any prompt to run it immediately in Chat Assistant</div></div></div>
+    <div class="prompt-grid" id="prompt-grid"></div>
+  </div>
+</div>
+
+<script>
+  const me = initShell('ai', 'Groq AI Studio', 'Powered by Groq');
+  let ALL_CANDS = [], ALL_JOBS = [], ANALYTICS = null;
+  const chatHistory = [];
+  let lastUserPrompt = '';
+
+  const PROMPTS = [
+    { cat: 'Job Matching', title: 'Best-Fit Candidate Per Job', text: 'For every open job on our board, which applicant is the strongest fit and why? Mention matching skills, missing skills, experience, and match score.' },
+    { cat: 'Evaluation', title: 'Summarize Interview Feedback', text: 'Summarize all completed interview rounds, ratings, decisions, and interviewer notes for candidates in my scope.' },
+    { cat: 'Pipeline', title: 'Pending Feedback & Delays', text: 'Which candidates are waiting for interview scheduling or pending feedback right now? List clear next actions.' },
+    { cat: 'Comparison', title: 'Compare Applicants', text: 'Compare all candidates in my pipeline side-by-side on experience, technical skills, notice period, expected salary, and current stage.' },
+    { cat: 'Leadership', title: 'Executive Hiring Summary', text: 'Give me a crisp executive hiring summary with exact applicants, interviews, hires, rejections, conversion rates, and team comparison.' },
+    { cat: 'Prep', title: 'Round 2 Interview Focus', text: 'Based on candidate skills and missing requirements, what key technical and scenario questions should we probe in the next interview round?' },
+  ];
+
+  function renderMarkdown(md) {
+    let lines = API.esc(md || '').split('\n');
+    let out = [], inTable = false, inList = false;
+    for (let i = 0; i < lines.length; i++) {
+      let line = lines[i];
+      if (/^\s*\|.+\|\s*$/.test(line)) {
+        if (/^\s*\|[\s\-:|]+\|\s*$/.test(line)) continue; // separator row
+        const cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+        if (!inTable) {
+          if (inList) { out.push('</ul>'); inList = false; }
+          out.push('<div class="table-wrap" style="margin:8px 0"><table class="data-table" style="font-size:12px"><thead><tr>' + cells.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>');
+          inTable = true;
+        } else {
+          out.push('<tr>' + cells.map(c => `<td>${c}</td>`).join('') + '</tr>');
+        }
+        continue;
+      } else if (inTable) {
+        out.push('</tbody></table></div>'); inTable = false;
+      }
+      if (/^\s*---+\s*$/.test(line)) { out.push('<hr style="border:none;border-top:1px solid var(--slate-200);margin:8px 0"/>'); continue; }
+      if (/^\s*[-*•]\s+/.test(line)) {
+        if (!inList) { out.push('<ul>'); inList = true; }
+        out.push('<li>' + line.replace(/^\s*[-*•]\s+/, '') + '</li>');
+        continue;
+      } else if (inList) {
+        out.push('</ul>'); inList = false;
+      }
+      if (/^#{2,4}\s+/.test(line)) { out.push('<h4>' + line.replace(/^#{2,4}\s+/, '') + '</h4>'); continue; }
+      if (line.trim()) out.push('<p style="margin:4px 0">' + line + '</p>');
+    }
+    if (inTable) out.push('</tbody></table></div>');
+    if (inList) out.push('</ul>');
+    return out.join('')
+      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.*?)\*/g, '<em>$1</em>')
+      .replace(/`(.*?)`/g, '<code style="background:var(--lavender-100);padding:1px 5px;border-radius:5px;font-size:12px">$1</code>');
+  }
+
+  async function initAI() {
+    document.getElementById('prompt-grid').innerHTML = PROMPTS.map((p, idx) => `
+      <div class="prompt-card" onclick="runLibraryPrompt(${idx})">
+        <span class="badge badge-purple mb-2">${API.esc(p.cat)}</span>
+        <div style="font-weight:800;color:var(--navy-900);font-size:13.5px;margin-bottom:5px">${API.esc(p.title)}</div>
+        <div class="muted" style="font-size:12px">${API.esc(p.text)}</div>
+      </div>`).join('');
+
+    try {
+      const [st, cands, jobs, rep] = await Promise.all([
+        API.get('/api/ai/status'),
+        API.get('/api/candidates'),
+        API.get('/api/jobs'),
+        API.get('/api/reports/analytics'),
+      ]);
+      ALL_CANDS = cands; ALL_JOBS = jobs; ANALYTICS = rep;
+
+      const bar = document.getElementById('ai-status-bar');
+      if (st.groq_configured) {
+        bar.className = 'ai-status-bar';
+        bar.innerHTML = `<div><span class="ai-status-dot"></span>Groq AI Connected · Model: <strong>${API.esc(st.model)}</strong> · Status: <strong>Online</strong></div><span class="badge badge-emerald">RBAC: ${API.esc(me.role_name || 'L'+me.hr_level)} Scope</span>`;
+      } else {
+        bar.className = 'ai-status-bar fallback';
+        bar.innerHTML = `<div>Fallback Mode · Add <code>GROQ_API_KEY</code> in <code>.env</code></div><span class="badge badge-purple">RBAC Active</span>`;
+      }
+
+      const sel = document.getElementById('ctx-select');
+      sel.innerHTML = `<option value="all">🌐 Context: All Authorized Data</option>` +
+        jobs.map(j => `<option value="job:${j.id}">💼 Job: ${API.esc(j.title)}</option>`).join('') +
+        cands.map(c => `<option value="cand:${c.application_id}">👤 Candidate: ${API.esc(c.full_name)} (${API.esc(c.candidate_code)})</option>`).join('');
+
+      document.getElementById('match-cand-sel').innerHTML = cands.length
+        ? cands.map(c => `<option value="${c.application_id}">${API.esc(c.full_name)} — ${API.esc(c.job_title)}</option>`).join('')
+        : '<option value="">No candidates yet</option>';
+
+      if (jobs[0]) {
+        document.getElementById('q-title').value = jobs[0].title;
+        document.getElementById('q-skills').value = (jobs[0].required_skills || []).join(', ');
+      }
+      updateContextCard();
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  function updateContextCard() {
+    const val = document.getElementById('ctx-select').value;
+    const badge = document.getElementById('ctx-badge');
+    const body = document.getElementById('ctx-body');
+
+    if (val.startsWith('cand:')) {
+      const id = parseInt(val.split(':')[1], 10);
+      const c = ALL_CANDS.find(x => x.application_id === id);
+      if (!c) return;
+      badge.textContent = c.candidate_code;
+      body.innerHTML = `
+        <div class="flex items-center gap-3 mb-3">
+          <div class="avatar">${API.esc(c.full_name.slice(0,2).toUpperCase())}</div>
+          <div style="min-width:0">
+            <div style="font-weight:800;color:var(--navy-900);font-size:14.5px">${API.esc(c.full_name)}</div>
+            <div class="mt-1">${API.stageBadge(c.current_stage)}</div>
+          </div>
+        </div>
+        <div style="display:grid;gap:6px;font-size:12.5px;color:var(--slate-700)">
+          <div><strong>Role:</strong> ${API.esc(c.job_title)}</div>
+          <div><strong>Experience:</strong> ${c.total_experience} yrs (${c.relevant_experience} rel.)</div>
+          <div><strong>Location:</strong> ${API.esc(c.location)}</div>
+          <div><strong>Match Score:</strong> ${c.match_score != null ? `<span class="badge badge-emerald">${c.match_score}%</span>` : 'Not scored yet'}</div>
+          <div class="mt-2"><div class="tags-wrap">${(c.technical_skills||[]).slice(0,8).map(s=>`<span class="tag">${API.esc(s)}</span>`).join('')}</div></div>
+        </div>
+        <a href="/candidates/detail.html?id=${c.application_id}" class="btn btn-soft btn-sm mt-3" style="width:100%">View Full Profile ↗</a>
+      `;
+    } else if (val.startsWith('job:')) {
+      const id = parseInt(val.split(':')[1], 10);
+      const j = ALL_JOBS.find(x => x.id === id);
+      if (!j) return;
+      badge.textContent = j.code;
+      body.innerHTML = `
+        <div style="font-weight:800;color:var(--navy-900);font-size:14.5px">${API.esc(j.title)}</div>
+        <div class="muted mb-2" style="font-size:12px">${API.esc(j.department)} · ${API.esc(j.location)}</div>
+        <div style="display:grid;gap:6px;font-size:12.5px;color:var(--slate-700)">
+          <div><strong>Openings:</strong> ${j.openings}</div>
+          <div><strong>Applicants:</strong> ${j.applications_count}</div>
+          <div><strong>Experience:</strong> ${j.experience_min}-${j.experience_max} yrs</div>
+          <div class="mt-2"><div class="tags-wrap">${(j.required_skills||[]).map(s=>`<span class="tag">${API.esc(s)}</span>`).join('')}</div></div>
+        </div>
+      `;
+    } else {
+      badge.textContent = 'All Data';
+      const k = ANALYTICS?.totals || {};
+      body.innerHTML = `
+        <div style="display:grid;gap:7px;font-size:12.5px;color:var(--slate-700)">
+          <div><strong>Open Jobs on Board:</strong> ${ALL_JOBS.length}</div>
+          <div><strong>Applicants in Scope:</strong> ${k.total_applications ?? ALL_CANDS.length}</div>
+          <div><strong>Interviews (Done / Total):</strong> ${k.completed_interviews ?? 0} / ${k.total_interviews ?? 0}</div>
+          <div><strong>Pending Feedback:</strong> ${k.pending_feedback ?? 0}</div>
+          <div><strong>Selected / Rejected:</strong> ${k.selected ?? 0} / ${k.rejected ?? 0}</div>
+        </div>
+        <div class="form-hint mt-2">Select a specific Job or Candidate above to focus AI context.</div>
+      `;
+    }
+  }
+
+  function showPane(name, btn) {
+    document.querySelectorAll('.ai-tab').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    ['chat','resume','match','questions','insights','prompts'].forEach(p => document.getElementById('pane-' + p).style.display = p === name ? (p === 'chat' ? 'grid' : 'block') : 'none');
+    if (name === 'insights') loadInsights();
+  }
+  function showPaneById(name) {
+    const idx = ['chat','resume','match','questions','insights','prompts'].indexOf(name);
+    const btn = document.querySelectorAll('.ai-tab')[idx];
+    showPane(name, btn);
+  }
+  function runLibraryPrompt(idx) {
+    showPaneById('chat');
+    quickAsk(PROMPTS[idx].text);
+  }
+  function quickAsk(text) {
+    document.getElementById('chat-input').value = text;
+    document.getElementById('chat-form').dispatchEvent(new Event('submit', { cancelable: true }));
+  }
+
+  function copyReply(btn) {
+    const txt = btn.closest('.ai-bubble-bot').querySelector('.ai-reply-text').innerText;
+    navigator.clipboard.writeText(txt);
+    showToast('Copied AI answer!', 'success');
+  }
+
+  document.getElementById('chat-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const inp = document.getElementById('chat-input');
+    const sendBtn = document.getElementById('chat-send');
+    const msg = inp.value.trim(); if (!msg) return;
+    inp.value = ''; lastUserPrompt = msg;
+
+    const box = document.getElementById('chat-msgs');
+    box.innerHTML += `<div class="ai-msg-row user"><div class="avatar sm">${API.esc(me.avatar_initials||'U')}</div><div class="ai-bubble-user">${API.esc(msg)}</div></div>`;
+    const thinkId = 'think-' + Date.now();
+    box.innerHTML += `<div class="ai-msg-row" id="${thinkId}"><div class="avatar sm" style="background:linear-gradient(135deg,#8B5CF6,#5B21B6);font-size:14px">🤖</div><div class="ai-bubble-bot muted">Analyzing live database records with Groq AI...</div></div>`;
+    box.scrollTop = box.scrollHeight;
+    sendBtn.disabled = true;
+
+    const ctxVal = document.getElementById('ctx-select').value;
+    const payload = { message: msg, conversation_history: chatHistory };
+    if (ctxVal.startsWith('cand:')) payload.context_application_id = parseInt(ctxVal.split(':')[1], 10);
+    if (ctxVal.startsWith('job:')) payload.context_job_id = parseInt(ctxVal.split(':')[1], 10);
+
+    try {
+      const res = await API.post('/api/ai/assistant-chat', payload);
+      chatHistory.push({ role: 'user', content: msg });
+      chatHistory.push({ role: 'assistant', content: res.reply });
+      document.getElementById(thinkId).innerHTML = `
+        <div class="avatar sm" style="background:linear-gradient(135deg,#8B5CF6,#5B21B6);font-size:14px">🤖</div>
+        <div class="ai-bubble-bot">
+          <div class="ai-reply-text">${renderMarkdown(res.reply)}</div>
+          <div class="ai-bubble-actions">
+            <span class="badge badge-purple" style="font-size:10px">${API.esc(res.provider)}</span>
+            <button type="button" class="ai-mini-btn" onclick="copyReply(this)">📋 Copy</button>
+            <button type="button" class="ai-mini-btn" onclick="quickAsk(lastUserPrompt)">↻ Regenerate</button>
+          </div>
+        </div>`;
+    } catch (err) {
+      document.getElementById(thinkId).innerHTML = `<div class="ai-bubble-bot" style="color:var(--rose-600)">Error: ${API.esc(err.message)}</div>`;
+    } finally {
+      sendBtn.disabled = false;
+      box.scrollTop = box.scrollHeight;
+    }
+  });
+
+  function renderResumeResult(r) {
+    document.getElementById('resume-result').innerHTML = `
+      <div class="alert alert-info"><strong>Provider:</strong> ${API.esc(r.provider)} ${r.notice ? `<br/><small>${API.esc(r.notice)}</small>` : ''}</div>
+      <div class="grid-2">
+        <div><strong>Summary</strong><p class="muted" style="font-size:13px">${API.esc(r.summary)}</p><strong>Est. Experience:</strong> ${r.experience_years_estimate || 0} yrs</div>
+        <div><strong>Technical Skills</strong><div class="tags-wrap mt-2">${(r.technical_skills||[]).map(s=>`<span class="tag">${API.esc(s)}</span>`).join('') || '<span class="muted">None detected</span>'}</div></div>
+      </div>`;
+  }
+  async function analyzeUploadedResume() {
+    const f = document.getElementById('ai-resume-file').files[0];
+    if (!f) { showToast('Select a resume file first.', 'warning'); return; }
+    const fd = new FormData(); fd.append('file', f);
+    try { renderResumeResult(await API.post('/api/ai/resume-upload-analyze', fd)); } catch (e) { showToast(e.message, 'error'); }
+  }
+  async function analyzePastedResume() {
+    const text = document.getElementById('ai-resume-text').value.trim();
+    if (!text) { showToast('Paste resume text first.', 'warning'); return; }
+    try { renderResumeResult(await API.post('/api/ai/resume-analyze', { resume_text: text })); } catch (e) { showToast(e.message, 'error'); }
+  }
+  async function runStandaloneMatch() {
+    const appId = parseInt(document.getElementById('match-cand-sel').value, 10);
+    if (!appId) return;
+    try {
+      const r = await API.post('/api/ai/job-match', { application_id: appId });
+      document.getElementById('match-result').innerHTML = `
+        <div class="flex items-center gap-3 mb-3">
+          <div class="score-ring" style="--pct:${Math.round(r.match_percentage||0)}" data-label="${Math.round(r.match_percentage||0)}%"></div>
+          <div><strong>${API.esc(r.recommendation)}</strong><div class="muted" style="font-size:12.5px">${API.esc(r.relevance_explanation)}</div></div>
+        </div>
+        <div class="grid-2">
+          <div><div class="form-label mb-2">Matching Skills</div><div class="tags-wrap">${(r.matching_skills||[]).map(s=>`<span class="tag match">${API.esc(s)}</span>`).join('')}</div></div>
+          <div><div class="form-label mb-2">Missing / Probe Skills</div><div class="tags-wrap">${(r.missing_skills||[]).map(s=>`<span class="tag missing">${API.esc(s)}</span>`).join('')}</div></div>
+        </div>`;
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+  async function generateQs() {
+    try {
+      const r = await API.post('/api/ai/interview-questions', {
+        job_title: document.getElementById('q-title').value,
+        round_name: document.getElementById('q-round').value,
+        skills: document.getElementById('q-skills').value.split(',').map(s=>s.trim()).filter(Boolean),
+        experience_years: parseFloat(document.getElementById('q-exp').value) || 0,
+      });
+      const sec = (title, arr) => `<div class="mb-3"><strong>${title}</strong><ol style="font-size:13px;margin:6px 0">${(arr||[]).map(q=>`<li style="margin-bottom:4px">${API.esc(q)}</li>`).join('')}</ol></div>`;
+      document.getElementById('q-result').innerHTML =
+        sec('Technical Questions', r.technical_questions) +
+        sec('Practical Questions', r.practical_questions) +
+        sec('Scenario-Based Questions', r.scenario_based_questions) +
+        sec('Experience-Based Questions', r.experience_based_questions);
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+  async function loadInsights() {
+    try {
+      const r = await API.get('/api/ai/recruitment-insights');
+      document.getElementById('insights-result').innerHTML = `
+        <div class="alert alert-info"><strong>Executive Summary:</strong> ${API.esc(r.executive_summary)}</div>
+        <div class="grid-2">
+          <div><h4 style="margin:0 0 8px">Identified Bottlenecks</h4><ul style="font-size:13px">${(r.bottlenecks||[]).map(b=>`<li>${API.esc(b)}</li>`).join('')}</ul></div>
+          <div><h4 style="margin:0 0 8px">Team Highlights</h4><ul style="font-size:13px">${(r.team_highlights||[]).map(t=>`<li>${API.esc(t)}</li>`).join('')}</ul></div>
+        </div>
+        <div class="mt-3"><h4 style="margin:0 0 8px">Recommended Actions</h4><ul style="font-size:13px">${(r.action_items||[]).map(a=>`<li>${API.esc(a)}</li>`).join('')}</ul></div>`;
+    } catch (e) { showToast(e.message, 'error'); }
+  }
+
+  initAI();
+</script>
+</body>
+</html>

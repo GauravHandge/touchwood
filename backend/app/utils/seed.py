@@ -46,19 +46,24 @@ def ensure_ceo(db: Session, roles: dict) -> User:
     ceo = db.query(User).filter(User.hr_level == 0).first()
     if ceo:
         return ceo
+    # Create ONE temporary bootstrap CEO account on a fresh DB.
+    # On first login, the real CEO claims & edits their real name, email, phone & private password
+    # inside the browser (hashed with bcrypt). Once claimed, needs_setup becomes False forever —
+    # no developer sees the real password and no second CEO can ever be created.
     ceo = User(
-        full_name=settings.CEO_FULL_NAME,
-        employee_id=settings.CEO_EMPLOYEE_ID,
-        email=settings.CEO_EMAIL.lower(),
-        phone=settings.CEO_PHONE,
+        full_name="Initial CEO (Setup Pending)",
+        employee_id=settings.CEO_EMPLOYEE_ID or "TW-0001",
+        email=(settings.CEO_EMAIL or "ceo@touchwoodworld.com").lower(),
+        phone=settings.CEO_PHONE or "+91 00000 00000",
         designation="Chief Executive Officer",
         role_id=roles[0].id,
         hr_level=0,
-        password_hash=hash_password(settings.CEO_PASSWORD),
+        password_hash=hash_password(settings.CEO_PASSWORD or "Touchwood@Temp1"),
         account_status="active",
         is_active=True,
         is_demo=False,
-        avatar_initials="AM",
+        needs_setup=True,
+        avatar_initials="TW",
         department="Executive Leadership",
     )
     db.add(ceo)

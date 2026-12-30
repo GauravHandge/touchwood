@@ -245,3 +245,59 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
 def get_me(current_user: User = Depends(get_current_user)):
     return serialize_user(current_user)
 
+
+from pydantic import BaseModel, EmailStr, Field
+
+
+class CEOClaimRequest(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=150)
+    employee_id: str = Field(..., min_length=2, max_length=50)
+    email: EmailStr
+    phone: str = Field(..., min_length=6, max_length=40)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
+@router.post("/ceo-claim", response_model=TokenResponse)
+def claim_ceo_profile(
+    payload: CEOClaimRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """One-time CEO profile claim & permanent lock. Developer never sees the real password."""
+    if current_user.hr_level != 0:
+        raise HTTPException(status_code=403, detail="Only the Level-0 CEO account can perform initial CEO setup.")
+    if not current_user.needs_setup:
+        raise HTTPException(
+            status_code=403,
+            detail="CEO profile has already been claimed and permanently locked.",
+        )
+
+    new_email = payload.email.strip().lower()
+    new_emp_id = payload.employee_id.strip().upper()
+    conflict_email = db.query(User).filter(func.lower(User.email) == new_email, User.id != current_user.id).first()
+    if conflict_email:
+        raise HTTPException(status_code=400, detail="Email is already used by another account.")
+    conflict_emp = db.query(User).filter(User.employee_id == new_emp_id, User.id != current_user.id).first()
+    if conflict_emp:
+        raise HTTPException(status_code=400, detail="Employee ID is already used by another account.")
+
+    current_user.full_name = payload.full_name.strip()
+    current_user.employee_id = new_emp_id
+    current_user.email = new_email
+    current_user.phone = payload.phone.strip()
+    current_user.password_hash = hash_password(payload.new_password)
+    current_user.avatar_initials = "".join(p[0] for p in current_user.full_name.split()[:2]).upper()
+    current_user.needs_setup = False  # Permanently lock!
+
+    log_activity(
+        db, current_user.id, "ceo.profile_claimed", "user", current_user.id,
+        f"CEO profile claimed and permanently locked by {current_user.full_name}",
+        ip_address=get_client_ip(request),
+    )
+    db.commit()
+    db.refresh(current_user)
+
+    token = create_access_token({"sub": str(current_user.id), "role_level": 0, "email": current_user.email})
+    return {"access_token": token, "token_type": "bearer", "user": serialize_user(current_user)}
+

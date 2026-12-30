@@ -26,6 +26,7 @@ const API = {
   },
 
   getDashboardPath(user) {
+    if (user && user.needs_setup && user.hr_level === 0) return '/ceo-setup.html';
     const lvl = user ? user.hr_level : 3;
     if (lvl === 0) return '/dashboards/ceo.html';
     if (lvl === 1) return '/dashboards/head.html';
@@ -38,6 +39,10 @@ const API = {
     const user = this.getUser();
     if (!token || !user) {
       window.location.href = '/login.html';
+      return null;
+    }
+    if (user.needs_setup && user.hr_level === 0 && !location.pathname.endsWith('/ceo-setup.html')) {
+      window.location.href = '/ceo-setup.html';
       return null;
     }
     return user;

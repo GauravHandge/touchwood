@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Claim Your CEO Profile — Touchwood World RMS</title>
+  <link rel="stylesheet" href="/assets/css/styles.css" />
+  <script src="/assets/js/api.js"></script>
+</head>
+<body style="background:linear-gradient(160deg,#F5F2FF 0%,#FFFFFF 65%);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px">
+  <div class="auth-card" style="max-width:540px">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">
+      <div class="brand-mark">TW</div>
+      <div>
+        <h2 style="margin:0;color:var(--navy-900);font-size:21px;font-weight:800">Complete Your CEO Profile</h2>
+        <div class="muted" style="font-size:12px">One-Time Secure Handover Setup</div>
+      </div>
+    </div>
+
+    <div class="alert alert-info" style="font-size:12.5px">
+      Replace the temporary login with your real email, details, and private password.
+      Once saved, this setup screen is <strong>permanently locked</strong> — nobody (not even the developer) can see your password or create another CEO account.
+    </div>
+
+    <div id="claim-alert"></div>
+
+    <form id="claim-form">
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label">Full Name *</label>
+          <input id="full_name" class="form-input" required placeholder="Your full name" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Employee ID *</label>
+          <input id="employee_id" class="form-input" required placeholder="TW-0001" value="TW-0001" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Your Real Work Email *</label>
+          <input type="email" id="email" class="form-input" required placeholder="ceo@yourcompany.com" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Phone Number *</label>
+          <input type="tel" id="phone" class="form-input" required placeholder="+91 98XXX XXXXX" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">New Private Password *</label>
+          <input type="password" id="new_password" class="form-input" required minlength="8" placeholder="Min 8 characters" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Confirm Password *</label>
+          <input type="password" id="confirm_password" class="form-input" required minlength="8" placeholder="Re-enter password" />
+        </div>
+      </div>
+      <button type="submit" id="claim-btn" class="btn btn-primary btn-lg" style="width:100%;margin-top:8px">
+        Save My Profile &amp; Lock CEO Setup
+      </button>
+    </form>
+  </div>
+
+  <script>
+    const user = API.requireAuth();
+    if (user && (!user.needs_setup || user.hr_level !== 0)) {
+      window.location.href = API.getDashboardPath(user);
+    }
+
+    document.getElementById('claim-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const box = document.getElementById('claim-alert');
+      box.innerHTML = '';
+      const pw = document.getElementById('new_password').value;
+      if (pw !== document.getElementById('confirm_password').value) {
+        box.innerHTML = '<div class="alert alert-danger">Passwords do not match.</div>';
+        return;
+      }
+      const btn = document.getElementById('claim-btn');
+      btn.disabled = true; btn.textContent = 'Locking CEO Profile...';
+      try {
+        const res = await API.post('/api/auth/ceo-claim', {
+          full_name: document.getElementById('full_name').value.trim(),
+          employee_id: document.getElementById('employee_id').value.trim(),
+          email: document.getElementById('email').value.trim(),
+          phone: document.getElementById('phone').value.trim(),
+          new_password: pw,
+        });
+        API.setSession(res.access_token, res.user);
+        window.location.href = '/dashboards/ceo.html';
+      } catch (err) {
+        box.innerHTML = `<div class="alert alert-danger">${API.esc(err.message)}</div>`;
+      } finally {
+        btn.disabled = false; btn.textContent = 'Save My Profile & Lock CEO Setup';
+      }
+    });
+  </script>
+</body>
+</html>

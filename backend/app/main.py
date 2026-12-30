@@ -19,6 +19,14 @@ FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    # Safe additive column migration for existing SQLite / PostgreSQL databases
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    user_cols = {col["name"] for col in insp.get_columns("users")} if insp.has_table("users") else set()
+    if "needs_setup" not in user_cols:
+        with engine.begin() as conn:
+            default_expr = "FALSE" if engine.dialect.name == "postgresql" else "0"
+            conn.execute(text(f"ALTER TABLE users ADD COLUMN needs_setup BOOLEAN NOT NULL DEFAULT {default_expr}"))
     db = SessionLocal()
     try:
         seed_database(db)

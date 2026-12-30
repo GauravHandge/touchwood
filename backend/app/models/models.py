@@ -51,6 +51,7 @@ class User(Base):
     account_status = Column(String(32), nullable=False, default="pending", index=True)
     is_active = Column(Boolean, nullable=False, default=False)
     is_demo = Column(Boolean, nullable=False, default=False)
+    needs_setup = Column(Boolean, nullable=False, default=False)
 
     # Current manager pointer (convenience; authoritative history lives in employee_hierarchy)
     reporting_manager_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)

@@ -9,12 +9,18 @@ settings = get_settings()
 connect_args = {}
 engine_kwargs = {"pool_pre_ping": True}
 
-if settings.DATABASE_URL.startswith("sqlite"):
+db_url = settings.DATABASE_URL
+if db_url.startswith("postgres://"):
+    db_url = db_url.replace("postgres://", "postgresql+psycopg2://", 1)
+elif db_url.startswith("postgresql://") and "+psycopg2" not in db_url:
+    db_url = db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+
+if db_url.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
 else:
     engine_kwargs.update({"pool_size": 10, "max_overflow": 20})
 
-engine = create_engine(settings.DATABASE_URL, connect_args=connect_args, **engine_kwargs)
+engine = create_engine(db_url, connect_args=connect_args, **engine_kwargs)
 
 if settings.DATABASE_URL.startswith("sqlite"):
     @event.listens_for(engine, "connect")

@@ -23,6 +23,7 @@ def serialize_user(user: Optional[User]) -> Optional[Dict[str, Any]]:
         "account_status": user.account_status,
         "is_active": user.is_active,
         "is_demo": user.is_demo,
+        "needs_setup": bool(getattr(user, "needs_setup", False)),
         "reporting_manager_id": user.reporting_manager_id,
         "reporting_manager_name": user.reporting_manager.full_name if user.reporting_manager else None,
         "avatar_initials": user.avatar_initials or "".join(p[0] for p in user.full_name.split()[:2]).upper(),

@@ -54,6 +54,7 @@ class UserOut(BaseModel):
     account_status: str
     is_active: bool
     is_demo: bool = False
+    needs_setup: bool = False
     reporting_manager_id: Optional[int] = None
     reporting_manager_name: Optional[str] = None
     avatar_initials: Optional[str] = None
